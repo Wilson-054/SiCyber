@@ -1,17 +1,18 @@
-// Save as: utils/Quiz/exercise-progress.ts (replaces existing file)
 "use server";
 
 import { createClient } from "@/../utils/supabase/server";
-import { shouldShowReconsiderPrompt } from "@/../utils/Quiz/exercise-config";
 import type { AwardedCertification } from "@/../utils/certifications";
 import { assertItemUnlocked } from "@/../utils/progress-lock";
 
+// Prompt "reconsider" muncul setiap kelipatan 3 percobaan gagal (3, 6, 9, ...)
+// selama latihan belum berhasil. Ubah menjadi `attempts === N` jika hanya
+// ingin tampil sekali.
+const RECONSIDER_EVERY_N_ATTEMPTS = 3;
+
 type ProgressRow = {
-  id?: string;
   hints_used: number;
   attempts_count: number;
-  consecutive_failures: number;
-  exercise_status: "not_started" | "in_progress" | "completed";
+  exercise_completed: boolean;
 };
 
 export type ProgressCounters = ProgressRow & {
@@ -22,29 +23,58 @@ export type ProgressCounters = ProgressRow & {
   newCertifications?: AwardedCertification[];
 };
 
+type RawRow = {
+  hints_used: number | null;
+  attempts_count: number | null;
+  exercise_completed: boolean | null;
+};
+
+const COLUMNS = "hints_used, attempts_count, exercise_completed";
+
+// Kolom di tabel nullable, jadi nilainya dinormalkan di satu tempat.
+function normalize(row: RawRow): ProgressRow {
+  return {
+    hints_used: row.hints_used ?? 0,
+    attempts_count: row.attempts_count ?? 0,
+    exercise_completed: row.exercise_completed ?? false,
+  };
+}
+
+function shouldShowReconsiderPrompt(attempts: number, completed: boolean): boolean {
+  return !completed && attempts > 0 && attempts % RECONSIDER_EVERY_N_ATTEMPTS === 0;
+}
+
 async function getOrCreateProgressRow(
   supabase: Awaited<ReturnType<typeof createClient>>,
   userId: string,
   categoryId: string,
   exerciseId: string
-) {
-  const { data: existing } = await supabase
+): Promise<ProgressRow & { id: string }> {
+  const { data: existing, error: selectError } = await supabase
     .from("user_progress")
-    .select("id, hints_used, attempts_count, consecutive_failures, exercise_status")
+    .select(`id, ${COLUMNS}`)
     .eq("user_id", userId)
     .eq("exercise_id", exerciseId)
     .maybeSingle();
 
-  if (existing) return existing;
+  if (selectError) throw new Error(selectError.message);
+  if (existing) return { id: existing.id as string, ...normalize(existing as RawRow) };
 
   const { data: created, error } = await supabase
     .from("user_progress")
-    .insert({ user_id: userId, category_id: categoryId, exercise_id: exerciseId, exercise_status: "in_progress" })
-    .select("id, hints_used, attempts_count, consecutive_failures, exercise_status")
+    .insert({
+      user_id: userId,
+      category_id: categoryId,
+      exercise_id: exerciseId,
+      hints_used: 0,
+      attempts_count: 0,
+      exercise_completed: false,
+    })
+    .select(`id, ${COLUMNS}`)
     .single();
 
-  if (error) throw error;
-  return created;
+  if (error) throw new Error(error.message);
+  return { id: created.id as string, ...normalize(created as RawRow) };
 }
 
 export async function recordHintRevealed(
@@ -52,25 +82,27 @@ export async function recordHintRevealed(
   exerciseId: string
 ): Promise<ProgressCounters | null> {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return null; // not logged in — UI still lets them practice, just doesn't persist
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return null; // belum login: UI tetap bisa dipakai, hanya tidak disimpan
 
   // Lock berbasis order_index: tolak sebelum baris progres dibuat.
   await assertItemUnlocked(supabase, user.id, "exercise", exerciseId);
 
   const row = await getOrCreateProgressRow(supabase, user.id, categoryId, exerciseId);
-  const hints_used = row.hints_used + 1;
 
   const { data: updated, error } = await supabase
     .from("user_progress")
-    .update({ hints_used, updated_at: new Date().toISOString() })
+    .update({ hints_used: row.hints_used + 1 })
     .eq("id", row.id)
-    .select("hints_used, attempts_count, consecutive_failures, exercise_status")
+    .select(COLUMNS)
     .single();
 
-  if (error) throw error;
+  if (error) throw new Error(error.message);
 
-  return { ...updated, reconsiderPrompt: shouldShowReconsiderPrompt(updated.hints_used, updated.consecutive_failures) };
+  // Prompt reconsider hanya dipicu oleh percobaan gagal, bukan oleh hint.
+  return { ...normalize(updated as RawRow), reconsiderPrompt: false };
 }
 
 export async function recordAttempt(
@@ -79,44 +111,35 @@ export async function recordAttempt(
   success: boolean
 ): Promise<ProgressCounters | null> {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   if (!user) return null;
 
   // Lock berbasis order_index: tolak sebelum baris progres dibuat.
   await assertItemUnlocked(supabase, user.id, "exercise", exerciseId);
 
   const row = await getOrCreateProgressRow(supabase, user.id, categoryId, exerciseId);
-  const alreadyCompleted = row.exercise_status === "completed";
 
   const attempts_count = row.attempts_count + 1;
-  const consecutive_failures = success ? 0 : row.consecutive_failures + 1;
-  const now = new Date().toISOString();
-
-  // Status tidak pernah turun dari "completed".
-  const exercise_status: ProgressRow["exercise_status"] =
-    alreadyCompleted || success ? "completed" : "in_progress";
-
-  const patch: Record<string, unknown> = {
-    attempts_count,
-    consecutive_failures,
-    exercise_status,
-    updated_at: now,
-  };
-  // completed_at hanya diisi pada transisi pertama ke completed.
-  if (success && !alreadyCompleted) patch.completed_at = now;
+  // Status tidak pernah turun dari selesai.
+  const exercise_completed = row.exercise_completed || success;
 
   const { data: updated, error } = await supabase
     .from("user_progress")
-    .update(patch)
+    .update({ attempts_count, exercise_completed })
     .eq("id", row.id)
-    .select("hints_used, attempts_count, consecutive_failures, exercise_status")
+    .select(COLUMNS)
     .single();
 
-  if (error) throw error;
+  if (error) throw new Error(error.message);
+
+  const counters = normalize(updated as RawRow);
 
   return {
-    ...updated,
-    reconsiderPrompt: !success && shouldShowReconsiderPrompt(updated.hints_used, updated.consecutive_failures),
+    ...counters,
+    reconsiderPrompt:
+      !success && shouldShowReconsiderPrompt(counters.attempts_count, counters.exercise_completed),
     newCertifications: [],
   };
 }

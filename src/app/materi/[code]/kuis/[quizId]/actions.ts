@@ -1,4 +1,3 @@
-
 "use server";
 
 import { createClient } from "@/../utils/supabase/server";
@@ -21,6 +20,7 @@ export type QuizQuestionDTO = {
 
 export type StartQuizSuccess = {
   ok: true;
+  attemptId: string;
   expiresAt: string;
   serverNow: number;
   resumed: boolean;
@@ -50,6 +50,12 @@ export type QuizCertificate = {
   newlyEarned: boolean;
 };
 
+export type NextCategory = {
+  id: string;
+  owasp_rank: string;
+  name: string;
+} | null;
+
 export type SubmitQuizSuccess = {
   ok: true;
   score: number;
@@ -59,6 +65,8 @@ export type SubmitQuizSuccess = {
   review: QuizReviewItem[];
   status: AttemptStatus;
   certificate: QuizCertificate | null;
+  categoryCompleted: boolean;
+  nextCategory: NextCategory;
 };
 
 export type SubmitQuizResult =
@@ -159,6 +167,48 @@ async function closeWithDraft(
   if (error) logDbError("[closeWithDraft] update quiz_results gagal", error);
 }
 
+async function findNextCategory(
+  supabase: Supabase,
+  userId: string,
+  currentCategoryId: string
+): Promise<NextCategory> {
+  const [categoriesRes, resultsRes] = await Promise.all([
+    supabase
+      .from("categories")
+      .select("id, owasp_rank, name, order_index")
+      .order("order_index", { ascending: true }),
+    supabase
+      .from("quiz_results")
+      .select("score, total, quizzes!inner(category_id, kind)")
+      .eq("user_id", userId)
+      .eq("quizzes.kind", "posttest")
+      .not("submitted_at", "is", null),
+  ]);
+
+  if (categoriesRes.error) {
+    logDbError("[findNextCategory] select categories gagal", categoriesRes.error);
+    return null;
+  }
+  if (resultsRes.error) {
+    logDbError("[findNextCategory] select quiz_results gagal", resultsRes.error);
+    return null;
+  }
+
+  const done = new Set<string>([currentCategoryId]);
+  for (const row of (resultsRes.data ?? []) as unknown as {
+    score: number | null;
+    total: number | null;
+    quizzes: { category_id: string } | { category_id: string }[] | null;
+  }[]) {
+    if (!isPassing(row.score, row.total)) continue;
+    const q = Array.isArray(row.quizzes) ? row.quizzes[0] : row.quizzes;
+    if (q?.category_id) done.add(q.category_id);
+  }
+
+  const next = (categoriesRes.data ?? []).find((c) => !done.has(c.id));
+  return next ? { id: next.id, owasp_rank: next.owasp_rank, name: next.name } : null;
+}
+
 export async function startQuiz(quizId: string): Promise<StartQuizResult> {
   try {
     const supabase = await createClient();
@@ -208,6 +258,7 @@ export async function startQuiz(quizId: string): Promise<StartQuizResult> {
     if (resumed && open) {
       return {
         ok: true,
+        attemptId: open.id,
         expiresAt: open.expires_at as string,
         serverNow: nowMs,
         resumed: true,
@@ -227,18 +278,22 @@ export async function startQuiz(quizId: string): Promise<StartQuizResult> {
     }
 
     const expiresAt = new Date(nowMs + QUIZ_DURATION_MS).toISOString();
-    const { error: insertError } = await supabase.from("quiz_results").insert({
-      user_id: user.id,
-      quiz_id: quiz.id,
-      total: questions.length,
-      answers: {},
-      created_at: nowIso,
-      expires_at: expiresAt,
-    });
+    const { data: inserted, error: insertError } = await supabase
+      .from("quiz_results")
+      .insert({
+        user_id: user.id,
+        quiz_id: quiz.id,
+        total: questions.length,
+        answers: {},
+        created_at: nowIso,
+        expires_at: expiresAt,
+      })
+      .select("id")
+      .single();
 
-    if (insertError) {
-      logDbError("[startQuiz] insert quiz_results gagal", insertError);
-      if (insertError.code === "23505") {
+    if (insertError || !inserted) {
+      if (insertError) logDbError("[startQuiz] insert quiz_results gagal", insertError);
+      if (insertError?.code === "23505") {
         return { ok: false, error: "Ada percobaan lain yang sedang berjalan. Muat ulang halaman ini." };
       }
       return { ok: false, error: "Gagal memulai percobaan. Coba lagi." };
@@ -246,6 +301,7 @@ export async function startQuiz(quizId: string): Promise<StartQuizResult> {
 
     return {
       ok: true,
+      attemptId: inserted.id as string,
       expiresAt,
       serverNow: nowMs,
       resumed: false,
@@ -396,14 +452,17 @@ export async function submitQuiz(
     }
 
     const passed = isPassing(score, total);
+    const categoryCompleted = passed && quiz.kind === "posttest";
     let certificate: QuizCertificate | null = null;
+    let nextCategory: NextCategory = null;
 
-    if (passed && quiz.kind === "posttest") {
-      const { data: category } = await supabase
+    if (categoryCompleted) {
+      const { data: category, error: categoryError } = await supabase
         .from("categories")
-        .select("code, name")
+        .select("owasp_rank, name")
         .eq("id", quiz.category_id)
         .maybeSingle();
+      if (categoryError) logDbError("[submitQuiz] select categories gagal", categoryError);
 
       const earlierPass = attempts
         .filter((a) => a.id !== open.id && a.submitted_at && isPassing(a.score, a.total))
@@ -412,12 +471,14 @@ export async function submitQuiz(
 
       if (category) {
         certificate = {
-          code: category.code,
+          code: category.owasp_rank,
           name: category.name,
           issuedAt: earlierPass ?? nowIso,
           newlyEarned: !earlierPass,
         };
       }
+
+      nextCategory = await findNextCategory(supabase, user.id, quiz.category_id);
     }
 
     return {
@@ -429,6 +490,8 @@ export async function submitQuiz(
       review,
       status: computeAttemptStatus(createdTimes, quiz.maxAttempts, nowMs),
       certificate,
+      categoryCompleted,
+      nextCategory,
     };
   } catch (e) {
     return unexpected("[submitQuiz] galat tak terduga", e);

@@ -1,4 +1,4 @@
-
+import Link from "next/link";
 import { createClient } from "@/../utils/supabase/server";
 import { redirect } from "next/navigation";
 import { getUserCertificates } from "@/../utils/certifications";
@@ -27,12 +27,19 @@ export default async function SertifikatPage() {
   return (
     <main className="min-h-screen bg-[#0D1117] text-[#E6EDF3]">
       <div className="mx-auto max-w-3xl px-6 py-16">
+        <Link
+          href="/materi"
+          className="mb-8 inline-flex items-center gap-1.5 font-mono text-xs uppercase tracking-wider text-[#8B949E] hover:text-[#F0883E]"
+        >
+          ← Daftar Kategori
+        </Link>
+
         <header className="mb-10 border-b border-[#21262D] pb-8">
           <p className="mb-2 font-mono text-xs uppercase tracking-[0.2em] text-[#F0883E]">
             Sertifikat Saya
           </p>
           <EditNameForm currentName={displayName} />
-           <p className="mt-3 text-sm text-[#8B949E]">
+          <p className="mt-3 text-sm text-[#8B949E]">
             Nama ini akan tercetak di sertifikat. Pastikan sudah benar sebelum
             mengunduh.
           </p>

@@ -21,7 +21,7 @@ const FAILURE_HINTS: Record<LogInjectionFailureReason, string> = {
   no_newline_used:
     "Belum ada baris baru di input kamu. Tekan Enter di dalam kolom ini untuk menyisipkan karakter baris baru (baris kedua akan dibaca sebagai entri log terpisah).",
   forged_entry_format_mismatch:
-    "Belum ada baris yang benar-benar meniru bentuk entri log asli: timestamp (mis. 2026-10-17 09:14:05), lalu level seperti INFO/WARNING/ERROR, baru pesan bebas. Isi pesannya boleh apa saja — yang penting bentuknya.",
+    "Belum ada baris yang benar-benar meniru bentuk entri log asli: timestamp (mis. 2026-10-17 09:14:05), lalu level seperti INFO/WARNING/ERROR, baru pesan bebas. Isi pesannya boleh apa saja yang penting bentuknya.",
 };
 
 export default function LogInjectionSimulator({
@@ -65,7 +65,7 @@ export default function LogInjectionSimulator({
 
   return (
     <div className="mb-6 rounded-md border border-[#21262D] bg-[#161B22] p-6">
-      <p className="mb-1 font-mono text-xs uppercase tracking-wider text-[#8B949E]">Simulasi — bukan sistem nyata</p>
+      <p className="mb-1 font-mono text-xs uppercase tracking-wider text-[#8B949E]">Simulasi bukan sistem nyata</p>
       <h3 className="mb-4 text-lg font-medium text-[#E6EDF3]">{criteria.app_name} · Form Login</h3>
       <p className="mb-3 text-xs leading-relaxed text-[#8B949E]">{criteria.feature_context}</p>
       <p className="mb-3 text-xs text-[#8B949E]">
@@ -73,7 +73,7 @@ export default function LogInjectionSimulator({
       </p>
       <p className="mb-3 text-xs text-[#8B949E]">
         Level log yang dikenali aplikasi ini:{" "}
-        <code className="text-[#F0883E]">{criteria.log_levels.join(", ")}</code> — isi pesan setelah level bebas,
+        <code className="text-[#F0883E]">{criteria.log_levels.join(", ")}</code> isi pesan setelah level bebas,
         tidak dibatasi kata tertentu.
       </p>
 
@@ -83,7 +83,7 @@ export default function LogInjectionSimulator({
         onChange={(e) => setUsername(e.target.value)}
         rows={5}
         spellCheck={false}
-        placeholder="Isi username di sini — tekan Enter untuk baris baru..."
+        placeholder="Isi username di sini tekan Enter untuk baris baru..."
         className="w-full rounded border border-[#21262D] bg-[#0D1117] px-3 py-2 font-mono text-xs leading-relaxed text-[#E6EDF3] focus:border-[#F0883E]/50 focus:outline-none"
       />
 

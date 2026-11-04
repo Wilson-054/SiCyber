@@ -1,14 +1,20 @@
-
 "use server";
 
 import { createClient } from "@/../utils/supabase/server";
 import { revalidatePath } from "next/cache";
 import type { AwardedCertification } from "@/app/components/Materi/CertificateAwardedModal";
-import { assertItemUnlocked } from "@/../utils/progress-lock";
+import {
+  assertItemUnlocked,
+  getCategorySequenceState,
+  isSequenceComplete,
+} from "@/../utils/progress-lock";
+
+type RecommendedCategory = { id: string; owasp_rank: string; name: string } | null;
+type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 export async function markMaterialComplete(
   materialId: string,
-  _categoryId: string, 
+  _categoryId: string,
   categoryCode: string
 ): Promise<{ newCertifications: AwardedCertification[] }> {
   const supabase = await createClient();
@@ -34,8 +40,6 @@ export async function markMaterialComplete(
       category_id: verifiedCategoryId,
       material_id: materialId,
       material_completed: true,
-      material_completed_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
     },
     { onConflict: "user_id,material_id" }
   );
@@ -46,10 +50,23 @@ export async function markMaterialComplete(
 
   revalidatePath(`/materi/${categoryCode}`, "layout");
 
+  // Sertifikat hanya terbit setelah lulus post-test, bukan dari sini.
   return { newCertifications: [] };
 }
 
-type RecommendedCategory = { id: string; code: string; name: string } | null;
+// Kategori dianggap selesai hanya jika SEMUA item urutan (materi, latihan, kuis)
+// selesai DAN post-test (bila ada) sudah lulus.
+async function isCategoryDone(
+  supabase: Supabase,
+  userId: string,
+  categoryId: string
+): Promise<boolean> {
+  const state = await getCategorySequenceState(supabase, userId, categoryId);
+  if (state.sequence.length === 0 && !state.posttest.available) return false;
+
+  const sequenceDone = isSequenceComplete(state.sequence, state.completedKeys);
+  return state.posttest.available ? sequenceDone && state.posttest.passed : sequenceDone;
+}
 
 export async function getNextRecommendedCategoryAction(
   currentCategoryId: string
@@ -62,12 +79,12 @@ export async function getNextRecommendedCategoryAction(
 
   if (!user) return null;
 
-  const { data: categories } = await supabase
+  const { data: categories, error: categoriesError } = await supabase
     .from("categories")
-    .select("id, code, name, order_index")
+    .select("id, owasp_rank, name, order_index")
     .order("order_index", { ascending: true });
 
-  if (!categories) return null;
+  if (categoriesError || !categories) return null;
 
   const { data: onboarding } = await supabase
     .from("user_onboarding_result")
@@ -79,67 +96,40 @@ export async function getNextRecommendedCategoryAction(
     onboarding?.category_scores ?? [];
   const scoreMap = new Map(scores.map((s) => [s.category.id, s.score]));
 
-  const { data: materials } = await supabase
-    .from("materials")
-    .select("id, category_id");
-
-  const { data: materialProgress } = await supabase
-    .from("user_progress")
-    .select("material_id")
-    .eq("user_id", user.id)
-    .eq("material_completed", true);
-
-  const completedMaterialIds = new Set(
-    (materialProgress ?? []).map((p) => p.material_id)
+  const others = categories.filter((c) => c.id !== currentCategoryId && c.owasp_rank);
+  const doneFlags = await Promise.all(
+    others.map((c) => isCategoryDone(supabase, user.id, c.id).catch(() => false))
   );
 
-  const materialsByCategory = new Map<string, string[]>();
-  for (const m of materials ?? []) {
-    const list = materialsByCategory.get(m.category_id) ?? [];
-    list.push(m.id);
-    materialsByCategory.set(m.category_id, list);
-  }
-
-  const { data: exercises } = await supabase
-    .from("exercises")
-    .select("id, category_id");
-
-  const { data: exerciseProgress } = await supabase
-    .from("user_progress")
-    .select("exercise_id")
-    .eq("user_id", user.id)
-    .eq("exercise_status", "completed");
-
-  const completedExerciseIds = new Set(
-    (exerciseProgress ?? []).map((p) => p.exercise_id)
-  );
-
-  const exercisesByCategory = new Map<string, string[]>();
-  for (const e of exercises ?? []) {
-    const list = exercisesByCategory.get(e.category_id) ?? [];
-    list.push(e.id);
-    exercisesByCategory.set(e.category_id, list);
-  }
-
-  const isCategoryFullyCompleted = (categoryId: string) => {
-    const materialIds = materialsByCategory.get(categoryId) ?? [];
-    const exerciseIds = exercisesByCategory.get(categoryId) ?? [];
-
-    const allMaterialsDone =
-      materialIds.length === 0 ||
-      materialIds.every((id) => completedMaterialIds.has(id));
-    const allExercisesDone =
-      exerciseIds.length === 0 ||
-      exerciseIds.every((id) => completedExerciseIds.has(id));
-
-    const hasAnyContent = materialIds.length > 0 || exerciseIds.length > 0;
-    return hasAnyContent && allMaterialsDone && allExercisesDone;
-  };
-
-  const candidates = categories
-    .filter((c) => c.id !== currentCategoryId && !isCategoryFullyCompleted(c.id))
-    .map((c) => ({ category: c, score: scoreMap.get(c.id) ?? 0 }))
+  const candidates = others
+    .filter((_, i) => !doneFlags[i])
+    .map((c) => ({
+      category: { id: c.id, owasp_rank: c.owasp_rank as string, name: c.name as string },
+      score: scoreMap.get(c.id) ?? 0,
+    }))
     .sort((a, b) => b.score - a.score);
 
   return candidates[0]?.category ?? null;
+}
+
+// Dipanggil setelah item terakhir di urutan selesai. Prompt "Kategori Selesai"
+// hanya boleh tampil kalau post-test juga sudah lulus.
+export async function getCategoryCompletionAction(
+  categoryId: string
+): Promise<{ completed: boolean; recommended: RecommendedCategory }> {
+  const supabase = await createClient();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) return { completed: false, recommended: null };
+
+  const completed = await isCategoryDone(supabase, user.id, categoryId);
+  if (!completed) return { completed: false, recommended: null };
+
+  return {
+    completed: true,
+    recommended: await getNextRecommendedCategoryAction(categoryId),
+  };
 }

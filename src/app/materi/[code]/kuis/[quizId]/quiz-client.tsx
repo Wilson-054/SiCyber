@@ -6,7 +6,7 @@ import MultipleChoiceQuiz, {
   type ChoiceQuestion,
   type ReviewMap,
 } from "@/../utils/Quiz/multiple-choice-quiz";
-import { shuffle, type AttemptStatus } from "@/../utils/Quiz/quiz";
+import type { AttemptStatus } from "@/../utils/Quiz/quiz";
 import type { AnswerMap } from "@/../utils/Quiz/types";
 import {
   saveDraftAnswers,
@@ -14,6 +14,7 @@ import {
   submitQuiz,
   type SubmitQuizSuccess,
 } from "./actions";
+import NextCategoryPrompt from "./../../../../components/Materi/NextCategoryPrompt";
 
 type Phase = "intro" | "running" | "result";
 type SaveState = "idle" | "saving" | "saved" | "error";
@@ -21,10 +22,45 @@ type QuizItemQuestion = ChoiceQuestion & { order_index: number };
 
 const DRAFT_DEBOUNCE_MS = 1000;
 
-function shuffleQuestions(questions: QuizItemQuestion[]): QuizItemQuestion[] {
-  return shuffle(questions).map((q) => ({
+function hashSeed(str: string): number {
+  let h = 1779033703 ^ str.length;
+  for (let i = 0; i < str.length; i++) {
+    h = Math.imul(h ^ str.charCodeAt(i), 3432918353);
+    h = (h << 13) | (h >>> 19);
+  }
+  h = Math.imul(h ^ (h >>> 16), 2246822507);
+  h = Math.imul(h ^ (h >>> 13), 3266489909);
+  return (h ^= h >>> 16) >>> 0;
+}
+
+function mulberry32(seed: number) {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function seededShuffle<T>(items: T[], seed: string): T[] {
+  const rand = mulberry32(hashSeed(seed));
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function shuffleQuestions(questions: QuizItemQuestion[], attemptId: string): QuizItemQuestion[] {
+  const base = [...questions].sort((a, b) => a.order_index - b.order_index);
+  return seededShuffle(base, `${attemptId}:questions`).map((q) => ({
     ...q,
-    quiz_options: shuffle(q.quiz_options).map((o, i) => ({ ...o, order_index: i })),
+    quiz_options: seededShuffle(
+      [...q.quiz_options].sort((a, b) => a.order_index - b.order_index),
+      `${attemptId}:${q.id}`
+    ).map((o, i) => ({ ...o, order_index: i })),
   }));
 }
 
@@ -127,6 +163,7 @@ export default function QuizClient({
   const [remainingMs, setRemainingMs] = useState<number | null>(null);
   const [locked, setLocked] = useState(false);
   const [result, setResult] = useState<SubmitQuizSuccess | null>(null);
+  const [showNextPrompt, setShowNextPrompt] = useState(false);
 
   const limited = status.maxAttempts != null;
 
@@ -194,6 +231,7 @@ export default function QuizClient({
       if (res.passed) setPassedBefore(true);
       setResult(res);
       setPhase("result");
+      if (res.categoryCompleted) setShowNextPrompt(true);
       window.scrollTo({ top: 0, behavior: "smooth" });
     },
     [quizId, clearDraftTimer]
@@ -215,6 +253,7 @@ export default function QuizClient({
     const id = setInterval(tick, 500);
     return () => clearInterval(id);
   }, [phase, expiresAtMs, offsetMs, finalize]);
+
   useEffect(() => {
     if (phase !== "running") return;
     const onVisibility = () => {
@@ -248,7 +287,7 @@ export default function QuizClient({
     saveSeqRef.current += 1;
     clearDraftTimer();
 
-    setQuestions(shuffleQuestions(res.questions));
+    setQuestions(shuffleQuestions(res.questions, res.attemptId));
     setInitialAnswers(draft);
     setRestoredCount(res.resumed ? Object.keys(draft).length : 0);
     setSaveState("idle");
@@ -260,6 +299,7 @@ export default function QuizClient({
     setLocked(false);
     setFatal(false);
     setResult(null);
+    setShowNextPrompt(false);
     setAttemptKey((k) => k + 1);
     setPhase("running");
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -269,6 +309,7 @@ export default function QuizClient({
     clearDraftTimer();
     setPhase("intro");
     setResult(null);
+    setShowNextPrompt(false);
     setError(null);
     setFatal(false);
     setLocked(false);
@@ -389,6 +430,14 @@ export default function QuizClient({
 
   return (
     <div>
+      {phase === "result" && result?.categoryCompleted && showNextPrompt && (
+        <NextCategoryPrompt
+          recommended={result.nextCategory}
+          certificate={result.certificate}
+          onClose={() => setShowNextPrompt(false)}
+        />
+      )}
+
       {phase === "running" && (
         <div className="sticky top-0 z-10 -mx-6 mb-6 border-b border-[#21262D] bg-[#0D1117]/95 px-6 py-3 backdrop-blur">
           <div className="flex items-center justify-between gap-4">
@@ -412,7 +461,7 @@ export default function QuizClient({
 
       {phase === "running" && restoredCount > 0 && (
         <p className="mb-6 rounded-md border border-[#21262D] bg-[#161B22] px-4 py-3 text-sm text-[#C9D1D9]">
-          {restoredCount} jawaban terakhirmu dipulihkan. Urutan soal dan pilihan diacak ulang.
+          {restoredCount} jawaban terakhirmu dipulihkan.
         </p>
       )}
 
@@ -466,6 +515,18 @@ export default function QuizClient({
                 Lihat sertifikat
               </Link>
             </div>
+          )}
+
+          {result.categoryCompleted && result.nextCategory && (
+            <p className="mt-4 text-sm text-[#C9D1D9]">
+              Kategori berikutnya:{" "}
+              <Link
+                href={`/materi/${result.nextCategory.owasp_rank}`}
+                className="font-medium text-[#F0883E] underline"
+              >
+                {result.nextCategory.name} ({result.nextCategory.owasp_rank})
+              </Link>
+            </p>
           )}
 
           <div className="mt-4 text-[#8B949E]">

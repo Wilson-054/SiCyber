@@ -1,4 +1,3 @@
-
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/../utils/supabase/server";
@@ -18,11 +17,12 @@ export default async function QuizPage({
   const { code, quizId } = await params;
   const supabase = await createClient();
 
-  const { data: category } = await supabase
+  const { data: category, error: categoryError } = await supabase
     .from("categories")
-    .select("id, code, name")
-    .eq("code", code.toUpperCase())
-    .single();
+    .select("id, owasp_rank, name")
+    .eq("owasp_rank", code.trim().toUpperCase())
+    .maybeSingle();
+  if (categoryError) throw new Error(`Gagal memuat kategori: ${categoryError.message}`);
   if (!category) notFound();
 
   const {
@@ -31,7 +31,7 @@ export default async function QuizPage({
 
   const backLink = (
     <Link
-      href={`/materi/${category.code}`}
+      href={`/materi/${category.owasp_rank}`}
       className="mb-8 inline-flex items-center gap-1.5 font-mono text-xs uppercase tracking-wider text-[#8B949E] hover:text-[#F0883E]"
     >
       ← {category.name}
@@ -53,7 +53,7 @@ export default async function QuizPage({
 
   const access = await getQuizAccess(supabase, user.id, quizId);
   if (access.status === "not_found" || access.quiz.category_id !== category.id) notFound();
-  if (access.status === "locked") redirect(`/materi/${category.code}`);
+  if (access.status === "locked") redirect(`/materi/${category.owasp_rank}`);
 
   const { quiz, passed } = access;
   const issuesCertificate = quiz.kind === "posttest";
@@ -96,7 +96,7 @@ export default async function QuizPage({
 
         <QuizClient
           quizId={quiz.id}
-          categoryCode={category.code}
+          categoryCode={category.owasp_rank}
           questionCount={questionCount}
           durationMinutes={Math.round(QUIZ_DURATION_MS / 60000)}
           passMark={passingScore(questionCount)}

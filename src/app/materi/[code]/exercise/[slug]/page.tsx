@@ -1,15 +1,9 @@
-
-
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/../utils/supabase/server";
 import { getCategorySequenceState, itemKey } from "@/../utils/progress-lock";
 import ExerciseWorkspace from "@/../utils/Quiz/exercise-workspace";
 import type { ExerciseCriteria } from "@/../utils/Quiz/types";
-const DIFFICULTY_LABEL: Record<number, string> = { 1: "Dasar", 2: "Menengah", 3: "Lanjut" };
-import { Children, isValidElement } from "react";
-import SimulationEmbedLazy from "@/app/components/Materi/SimulationEmbedLazy";
-import type { SimulationRow } from "@/app/components/Materi/SimulationEmbed";
 
 export default async function ExerciseDetailPage({
   params,
@@ -19,24 +13,28 @@ export default async function ExerciseDetailPage({
   const { code, slug } = await params;
   const supabase = await createClient();
 
-  const { data: category } = await supabase
+  const { data: category, error: categoryError } = await supabase
     .from("categories")
-    .select("id, code, name")
-    .eq("code", code.toUpperCase())
-    .single();
+    .select("id, owasp_rank, name")
+    .eq("owasp_rank", code.trim().toUpperCase())
+    .maybeSingle();
+  if (categoryError) throw new Error(`Gagal memuat kategori: ${categoryError.message}`);
   if (!category) notFound();
 
   const { data: exercise } = await supabase
     .from("exercises")
-    .select("id, slug, title, description, difficulty_level, scenario_config, success_criteria")
+    .select("id, slug, title, description, scenario_config, success_criteria")
     .eq("category_id", category.id)
     .eq("slug", slug)
     .single();
   if (!exercise) notFound();
+
   const criteria = exercise.success_criteria as ExerciseCriteria;
   if (!criteria?.type) notFound();
 
-  const { data: { user } } = await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
 
   let isLastExercise = false;
   if (user) {
@@ -44,7 +42,7 @@ export default async function ExerciseDetailPage({
     const key = itemKey("exercise", exercise.id);
 
     if (!state.unlockedKeys.has(key)) {
-      redirect(`/materi/${category.code}`);
+      redirect(`/materi/${category.owasp_rank}`);
     }
 
     const last = state.sequence[state.sequence.length - 1];
@@ -58,6 +56,7 @@ export default async function ExerciseDetailPage({
     const list = allExercises ?? [];
     isLastExercise = list.length > 0 && list[list.length - 1].id === exercise.id;
   }
+
   const { data: hints } = await supabase
     .from("exercise_hints")
     .select("id, hint_order, content")
@@ -74,33 +73,39 @@ export default async function ExerciseDetailPage({
     failure: feedbackRows?.find((f) => f.outcome === "failure"),
   };
 
-  let initialCounters = { hints_used: 0, attempts_count: 0, consecutive_failures: 0, exercise_status: "not_started" };
+  let initialCounters = { hints_used: 0, attempts_count: 0, exercise_completed: false };
   if (user) {
     const { data: progress } = await supabase
       .from("user_progress")
-      .select("hints_used, attempts_count, consecutive_failures, exercise_status")
+      .select("hints_used, attempts_count, exercise_completed")
       .eq("user_id", user.id)
       .eq("exercise_id", exercise.id)
       .maybeSingle();
-    if (progress) initialCounters = progress;
+
+    if (progress) {
+      initialCounters = {
+        hints_used: progress.hints_used ?? 0,
+        attempts_count: progress.attempts_count ?? 0,
+        exercise_completed: progress.exercise_completed ?? false,
+      };
+    }
   }
 
   return (
     <main className="min-h-screen bg-[#0D1117] text-[#E6EDF3]">
       <div className="mx-auto max-w-3xl px-6 py-16">
         <Link
-          href={`/materi/${category.code}`}
+          href={`/materi/${category.owasp_rank}`}
           className="mb-8 inline-flex items-center gap-1.5 font-mono text-xs uppercase tracking-wider text-[#8B949E] hover:text-[#F0883E]"
         >
           ← {category.name}
         </Link>
 
         <header className="mb-8 border-b border-[#21262D] pb-6">
-          <span className="rounded-full border border-[#21262D] px-2 py-0.5 text-[11px] uppercase tracking-wide text-[#8B949E]">
-            {DIFFICULTY_LABEL[exercise.difficulty_level] ?? "Dasar"}
-          </span>
-          <h1 className="mt-3 text-3xl font-semibold tracking-tight">{exercise.title}</h1>
-          {exercise.description && <p className="mt-3 text-sm leading-relaxed text-[#8B949E]">{exercise.description}</p>}
+          <h1 className="text-3xl font-semibold tracking-tight">{exercise.title}</h1>
+          {exercise.description && (
+            <p className="mt-3 text-sm leading-relaxed text-[#8B949E]">{exercise.description}</p>
+          )}
         </header>
 
         {!user && (
@@ -111,7 +116,7 @@ export default async function ExerciseDetailPage({
 
         <ExerciseWorkspace
           categoryId={category.id}
-          categoryCode={category.code}
+          categoryCode={category.owasp_rank}
           exerciseId={exercise.id}
           hints={hints ?? []}
           scenarioConfig={exercise.scenario_config ?? {}}

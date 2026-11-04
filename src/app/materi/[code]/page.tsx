@@ -1,4 +1,3 @@
-
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/../utils/supabase/server";
@@ -11,7 +10,6 @@ type Material = {
   id: string;
   title: string;
   content: string;
-  difficulty_level: number;
   order_index: number;
 };
 
@@ -20,7 +18,6 @@ type Exercise = {
   slug: string;
   title: string;
   description: string | null;
-  difficulty_level: number;
   order_index: number;
 };
 
@@ -29,7 +26,6 @@ type ListItem = {
   type: "material" | "exercise" | "quiz" | "posttest";
   title: string;
   excerpt: string | null;
-  difficulty_level: number;
   order_index: number;
   href: string;
   completed: boolean;
@@ -37,13 +33,6 @@ type ListItem = {
   locked: boolean;
 };
 
-const DIFFICULTY_LABEL: Record<number, string> = {
-  1: "Dasar",
-  2: "Menengah",
-  3: "Lanjut",
-};
-
-// posttest memakai label yang sama dengan quiz: di tampilan keduanya "Kuis".
 const TYPE_LABEL: Record<ListItem["type"], string> = {
   material: "Materi",
   exercise: "Latihan",
@@ -65,26 +54,32 @@ export default async function CategoryPage({
   params: Promise<{ code: string }>;
 }) {
   const { code } = await params;
+
+  const rank = code.trim().toUpperCase();
+
   const supabase = await createClient();
 
   const { data: category, error: categoryError } = await supabase
     .from("categories")
-    .select("id, code, name, description, owasp_rank")
-    .eq("code", code.toUpperCase())
-    .single();
+    .select("id, name, description, owasp_rank")
+    .eq("owasp_rank", rank)
+    .maybeSingle();
 
-  if (categoryError || !category) notFound();
+  if (categoryError) throw new Error(`Gagal memuat kategori: ${categoryError.message}`);
+  if (!category) notFound();
+
+  const slug = String(category.owasp_rank);
 
   const [{ data: materials, error: materialsError }, { data: exercises, error: exercisesError }] =
     await Promise.all([
       supabase
         .from("materials")
-        .select("id, title, content, difficulty_level, order_index")
+        .select("id, title, content, order_index")
         .eq("category_id", category.id)
         .order("order_index", { ascending: true }),
       supabase
         .from("exercises")
-        .select("id, slug, title, description, difficulty_level, order_index")
+        .select("id, slug, title, description, order_index")
         .eq("category_id", category.id)
         .order("order_index", { ascending: true }),
     ]);
@@ -94,18 +89,31 @@ export default async function CategoryPage({
   } = await supabase.auth.getUser();
 
   const completedMaterialIds = new Set<string>();
-  const exerciseStatusById = new Map<string, string>();
+  const completedExerciseIds = new Set<string>();
+  const attemptedExerciseIds = new Set<string>();
+
+  let progressError: string | null = null;
 
   if (user) {
-    const { data: progress } = await supabase
+    const { data: progress, error } = await supabase
       .from("user_progress")
-      .select("material_id, material_completed, exercise_id, exercise_status")
+      .select("material_id, material_completed, exercise_id, exercise_completed, attempts_count")
       .eq("user_id", user.id)
       .eq("category_id", category.id);
 
+    if (error) progressError = error.message;
+
     for (const row of progress ?? []) {
-      if (row.material_id && row.material_completed) completedMaterialIds.add(row.material_id);
-      if (row.exercise_id) exerciseStatusById.set(row.exercise_id, row.exercise_status);
+      if (row.material_id && row.material_completed) {
+        completedMaterialIds.add(row.material_id);
+      }
+      if (row.exercise_id) {
+        if (row.exercise_completed) {
+          completedExerciseIds.add(row.exercise_id);
+        } else if ((row.attempts_count ?? 0) > 0) {
+          attemptedExerciseIds.add(row.exercise_id);
+        }
+      }
     }
   }
 
@@ -128,25 +136,23 @@ export default async function CategoryPage({
       type: "material" as const,
       title: m.title,
       excerpt: m.content,
-      difficulty_level: m.difficulty_level,
       order_index: m.order_index,
-      href: `/materi/${category.code}/${m.id}`,
+      href: `/materi/${slug}/${m.id}`,
       completed: completedMaterialIds.has(m.id),
       inProgress: false,
       locked: false,
     })),
     ...(exercises ?? []).map((ex: Exercise) => {
-      const status = exerciseStatusById.get(ex.id) ?? "not_started";
+      const completed = completedExerciseIds.has(ex.id);
       return {
         key: `exercise-${ex.id}`,
         type: "exercise" as const,
         title: ex.title,
         excerpt: ex.description,
-        difficulty_level: ex.difficulty_level,
         order_index: ex.order_index,
-        href: `/materi/${category.code}/exercise/${ex.slug}`,
-        completed: status === "completed",
-        inProgress: status === "in_progress",
+        href: `/materi/${slug}/exercise/${ex.slug}`,
+        completed,
+        inProgress: !completed && attemptedExerciseIds.has(ex.id),
         locked: false,
       };
     }),
@@ -155,9 +161,8 @@ export default async function CategoryPage({
       type: "quiz" as const,
       title: q.title,
       excerpt: quizExcerpt(q, false),
-      difficulty_level: 1,
       order_index: q.order_index,
-      href: `/materi/${category.code}/kuis/${q.id}`,
+      href: `/materi/${slug}/kuis/${q.id}`,
       completed: passedQuizIds.has(q.id),
       inProgress: false,
       locked: false,
@@ -181,16 +186,17 @@ export default async function CategoryPage({
       type: "posttest",
       title: posttestQuiz.title,
       excerpt: quizExcerpt(posttestQuiz, true),
-      difficulty_level: 1,
       order_index: Number.MAX_SAFE_INTEGER,
-      href: `/materi/${category.code}/kuis/${posttestQuiz.id}`,
+      href: `/materi/${slug}/kuis/${posttestQuiz.id}`,
       completed: passedQuizIds.has(posttestQuiz.id),
       inProgress: false,
       locked: user ? !allDone : false,
     });
   }
 
-  const hasError = materialsError || exercisesError || quizError;
+  const errorMessage =
+    materialsError?.message ?? exercisesError?.message ?? progressError ?? quizError;
+  const hasError = !!errorMessage;
 
   return (
     <main className="min-h-screen bg-[#0D1117] text-[#E6EDF3]">
@@ -204,7 +210,7 @@ export default async function CategoryPage({
 
         <header className="mb-10 border-b border-[#21262D] pb-8">
           <p className="mb-2 font-mono text-xs uppercase tracking-[0.2em] text-[#F0883E]">
-            {category.code} · Rank #{category.owasp_rank ?? "—"}
+            {category.owasp_rank}
           </p>
           <h1 className="text-3xl font-semibold tracking-tight">{category.name}</h1>
           {category.description && (
@@ -214,7 +220,7 @@ export default async function CategoryPage({
 
         {hasError && (
           <div className="mb-6 rounded-md border border-[#F0883E]/40 bg-[#F0883E]/10 px-4 py-3 text-sm text-[#F0883E]">
-            Gagal memuat sebagian konten: {materialsError?.message ?? exercisesError?.message ?? quizError}
+            Gagal memuat sebagian konten: {errorMessage}
           </div>
         )}
 
@@ -236,7 +242,7 @@ export default async function CategoryPage({
                   <div className="flex items-center gap-2">
                     {item.locked && (
                       <span className="rounded-full border border-[#21262D] bg-[#0D1117] px-2 py-0.5 text-[11px] text-[#8B949E]">
-                         Terkunci
+                        Terkunci
                       </span>
                     )}
                     {item.completed && (
@@ -263,11 +269,6 @@ export default async function CategoryPage({
                     {isPosttest && (
                       <span className="rounded-full border border-[#3FB950]/40 bg-[#3FB950]/10 px-2 py-0.5 text-[11px] text-[#3FB950]">
                         Sertifikat
-                      </span>
-                    )}
-                    {isContent && (
-                      <span className="rounded-full border border-[#21262D] px-2 py-0.5 text-[11px] uppercase tracking-wide text-[#8B949E]">
-                        {DIFFICULTY_LABEL[item.difficulty_level] ?? "Dasar"}
                       </span>
                     )}
                   </div>

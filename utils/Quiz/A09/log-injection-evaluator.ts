@@ -6,9 +6,9 @@
 // contoh rentan di materi. Kalau peserta menyisipkan karakter baris baru
 // lalu menyusun baris yang MENYERUPAI FORMAT entri log asli (timestamp +
 // level), baris itu akan tampil sebagai "kejadian" yang sebenarnya tidak
-// pernah terjadi — terlepas dari apa isi pesannya. Pesannya sendiri bebas;
+// pernah terjadi terlepas dari apa isi pesannya. Pesannya sendiri bebas;
 // yang dinilai adalah apakah bentuknya meniru format log server, bukan
-// kata kunci tertentu. Tidak ada file log sungguhan — semuanya dirender
+// kata kunci tertentu. Tidak ada file log sungguhan semuanya dirender
 // ulang dari template di criteria, murni string/regex manipulation.
 
 export type LogInjectionCriteria = {
@@ -18,7 +18,7 @@ export type LogInjectionCriteria = {
   endpoint: string;
   // "{timestamp} WARNING Login gagal untuk user: {username}"
   log_line_template: string;
-  log_levels: string[]; // mis. ["INFO", "WARNING", "ERROR"] — ditampilkan sebagai petunjuk
+  log_levels: string[]; // mis. ["INFO", "WARNING", "ERROR"] ditampilkan sebagai petunjuk
   // Pola regex (sebagai string) yang menggambarkan "bentuk" satu baris log
   // yang sah di aplikasi ini: timestamp + level + pesan bebas. Pesan
   // setelah level TIDAK dibatasi isinya sama sekali.
@@ -63,7 +63,7 @@ export function evaluateLogInjectionAttempt(
     .replace("{username}", firstLineUsername);
   const renderedLines = [firstRenderedLine, ...forgedLines];
 
-  // Cocokkan tiap baris yang disisipkan terhadap BENTUK log yang sah —
+  // Cocokkan tiap baris yang disisipkan terhadap BENTUK log yang sah
   // bukan terhadap kata kunci tertentu. Isi pesannya bebas sepenuhnya.
   const formatRegex = new RegExp(criteria.log_format_regex, "i");
   const matchedIndex = forgedLines.findIndex((line) => formatRegex.test(line.trim()));

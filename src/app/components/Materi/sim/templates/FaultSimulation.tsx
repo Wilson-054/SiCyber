@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import "../fx.css";
+import SimulationShell from "../SimulationShell";
+import { useCountUp, useTicker } from "../hooks";
+import { dots as fmtNum } from "../format";
+import { CookieIcon, LockIcon, PersonIcon, ShieldIcon } from "../icons";
+import { ACCENT, AMBER, BLUE, GREEN, RED, SOFT_RED } from "../theme";
+import type { BaseResult, BasePayload, Rule, Tag, TourStep } from "../types";
 
 /* ------------------------------------------------------------------ */
 /* Template "fault": satu komponen gagal, lihat akibatnya tergantung    */
@@ -10,10 +17,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 /*   exposure (rahasia yang bisa dibaca + instalasi yang terbuka),      */
 /*   session (urutan langkah penyerang, korban, server),                */
 /*   compare (dua respons ditumpuk), network (paket menembus gerbang)   */
+/* Keyframe ada di ../fx.css.                                           */
 /* ------------------------------------------------------------------ */
-
-type Outcome = "exploited" | "bypassed" | "neutralized";
-type Tag = "vulnerable" | "weak" | "secure";
 
 type NodeState = "ok" | "fail" | "skip";
 type Decision = {
@@ -77,11 +82,8 @@ type Network = {
   leaked?: string[];
 };
 
-type Payload = { id: string; raw: string; explains: string };
-type Result = {
-  outcome: Outcome;
-  reason: string;
-  label?: string;
+type Payload = BasePayload;
+type Result = BaseResult & {
   decision?: Decision;
   ledger?: Ledger;
   response?: ResponseView;
@@ -99,8 +101,6 @@ type Variant = {
   explanation: string;
   results: Record<string, Result | undefined>;
 };
-type TourStep = { variant: string; focus?: string; caption: string };
-type Rule = { title: string; text: string; proof: string };
 
 const DEFAULT_LABELS = {
   list: "Skenario",
@@ -110,6 +110,7 @@ const DEFAULT_LABELS = {
   someBad: "{n} dari {total} skenario berujung bahaya",
   legendBad: "berujung bahaya",
   legendGood: "aman / berjalan normal",
+  missing: "Hasil untuk skenario ini belum tersedia di implementasi ini.",
   vizTitle: "Apa yang terjadi",
   vizHint: "ketuk skenario lain untuk mengganti",
   disclaimer:
@@ -125,80 +126,6 @@ export type FaultConfig = {
   labels?: Labels;
 };
 
-const TAG: Record<Tag, { label: string; cls: string; color: string }> = {
-  vulnerable: { label: "Rentan", cls: "border-[#F85149]/40 bg-[#F85149]/10 text-[#F85149]", color: "#F85149" },
-  weak: { label: "Lemah", cls: "border-[#D29922]/40 bg-[#D29922]/10 text-[#D29922]", color: "#D29922" },
-  secure: { label: "Aman", cls: "border-[#3FB950]/40 bg-[#3FB950]/10 text-[#3FB950]", color: "#3FB950" },
-};
-
-type OutcomeStyle = { label: string; cls: string; color: string };
-const OUTCOME: Record<string, OutcomeStyle> = {
-  exploited: { label: "Tereksploitasi", cls: "border-[#F85149]/40 bg-[#F85149]/10 text-[#F85149]", color: "#F85149" },
-  bypassed: { label: "Lolos filter", cls: "border-[#F85149]/40 bg-[#F85149]/10 text-[#F85149]", color: "#F85149" },
-  neutralized: { label: "Dinetralkan", cls: "border-[#3FB950]/40 bg-[#3FB950]/10 text-[#3FB950]", color: "#3FB950" },
-};
-
-const RED = "#F85149";
-const GREEN = "#3FB950";
-const AMBER = "#D29922";
-const STEP_MS = 9000;
-
-export function isFaultConfig(c: unknown): c is FaultConfig {
-  if (!c || typeof c !== "object") return false;
-  const o = c as Record<string, unknown>;
-  return (
-    Array.isArray(o.payloads) &&
-    o.payloads.length > 0 &&
-    Array.isArray(o.variants) &&
-    o.variants.length > 0 &&
-    (o.variants as Variant[]).every((v) => v && typeof v.results === "object" && v.results !== null)
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* Animation helpers                                                   */
-/* ------------------------------------------------------------------ */
-
-function useArrived(token: string, enabled: boolean) {
-  const [done, setDone] = useState("");
-  useEffect(() => {
-    if (!enabled) return;
-    let r2 = 0;
-    const r1 = requestAnimationFrame(() => {
-      r2 = requestAnimationFrame(() => setDone(token));
-    });
-    return () => {
-      cancelAnimationFrame(r1);
-      cancelAnimationFrame(r2);
-    };
-  }, [enabled, token]);
-  return enabled && done === token;
-}
-
-function useTicker(token: string, run: boolean, ms: number, max: number) {
-  const [st, setSt] = useState({ token: "", n: 0 });
-  useEffect(() => {
-    if (!run) return;
-    const reduce =
-      typeof window !== "undefined" &&
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduce) {
-      setSt({ token, n: max });
-      return;
-    }
-    let n = 0;
-    setSt({ token, n: 0 });
-    const id = setInterval(() => {
-      n += 1;
-      setSt({ token, n });
-      if (n >= max) clearInterval(id);
-    }, ms);
-    return () => clearInterval(id);
-  }, [token, run, ms, max]);
-  return st.token === token ? st.n : 0;
-}
-
 /* ------------------------------------------------------------------ */
 /* Visualisasi                                                         */
 /* ------------------------------------------------------------------ */
@@ -213,135 +140,10 @@ type VizProps = {
 const CAPTION = "text-sm leading-relaxed";
 const SMALL = "text-xs text-[#8B949E]";
 const FADE = "transition-all duration-500 motion-reduce:transition-none";
-const BLUE = "#58A6FF";
-const ACCENT = "#F0883E";
-const SOFT_RED = "#FF7B72";
-
-/* Semua keyframe ada di sini supaya komponen tetap satu berkas dan tanpa
-   konfigurasi Tailwind tambahan. Kelas "fx-anim" dimatikan oleh sistem
-   operasi yang meminta gerakan dikurangi. */
-const FX_CSS = `
-@keyframes fx-shake{0%,100%{transform:translateX(0)}15%{transform:translateX(-8px)}30%{transform:translateX(7px)}45%{transform:translateX(-6px)}60%{transform:translateX(5px)}75%{transform:translateX(-2px)}}
-@keyframes fx-pop{0%{transform:scale(.3);opacity:0}60%{transform:scale(1.3);opacity:1}100%{transform:scale(1);opacity:1}}
-@keyframes fx-slam{0%{transform:scale(3) rotate(-10deg);opacity:0}55%{transform:scale(.9) rotate(-3deg);opacity:1}75%{transform:scale(1.06) rotate(-3deg)}100%{transform:scale(1) rotate(-3deg);opacity:1}}
-@keyframes fx-ping{0%{transform:scale(.5);opacity:.9}100%{transform:scale(2.8);opacity:0}}
-@keyframes fx-glow-red{0%,100%{box-shadow:0 0 0 0 rgba(248,81,73,0)}50%{box-shadow:0 0 26px 5px rgba(248,81,73,.6)}}
-@keyframes fx-glow-green{0%,100%{box-shadow:0 0 0 0 rgba(63,185,80,0)}50%{box-shadow:0 0 22px 4px rgba(63,185,80,.5)}}
-@keyframes fx-blink{0%,49%{opacity:1}50%,100%{opacity:0}}
-@keyframes fx-reveal{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
-@keyframes fx-sweep{0%{transform:translateX(-130%)}100%{transform:translateX(260%)}}
-@keyframes fx-scan{0%{top:-6%}100%{top:104%}}
-@keyframes fx-dash{to{stroke-dashoffset:-24}}
-@keyframes fx-slide{from{transform:translateX(-18px);opacity:0}to{transform:translateX(0);opacity:1}}
-@keyframes fx-rise{from{transform:translateY(12px);opacity:0}to{transform:translateY(0);opacity:1}}
-@keyframes fx-travel{0%{top:-2px;opacity:0}20%{opacity:1}80%{opacity:1}100%{top:calc(100% - 8px);opacity:0}}
-@keyframes fx-flash{0%{opacity:.75}100%{opacity:0}}
-@keyframes fx-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
-@keyframes fx-fly{0%{transform:translateX(0);opacity:0}15%{opacity:1}100%{transform:translateX(70px);opacity:0}}
-@keyframes fx-bounce-back{0%{transform:translateX(0)}40%{transform:translateX(14px)}100%{transform:translateX(0)}}
-@keyframes fx-wobble{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(4deg)}}
-@media (prefers-reduced-motion: reduce){.fx-anim{animation:none!important}}
-`;
-
-function reducedMotion(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
-}
-
-function useCountUp(from: number, to: number, run: boolean, ms = 1000) {
-  const [v, setV] = useState(from);
-  useEffect(() => {
-    if (!run || from === to || reducedMotion()) {
-      setV(run ? to : from);
-      return;
-    }
-    let raf = 0;
-    const t0 = performance.now();
-    const tick = (t: number) => {
-      const p = Math.min(1, (t - t0) / ms);
-      const e = 1 - Math.pow(1 - p, 3);
-      setV(Math.round(from + (to - from) * e));
-      if (p < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [from, to, run, ms]);
-  return v;
-}
 
 function parseNum(s: string): number | null {
   if (!/^-?\d{1,3}(\.\d{3})+$|^-?\d+$/.test(s.trim())) return null;
   return Number(s.trim().replace(/\./g, ""));
-}
-function fmtNum(v: number): string {
-  return v.toLocaleString("id-ID");
-}
-
-/* ---- ikon kecil (SVG murni) ---- */
-
-function LockIcon({ open, color, size = 22 }: { open: boolean; color: string; size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="5" y="11" width="14" height="10" rx="2" fill={color + "26"} />
-      <path
-        d="M8 11V8a4 4 0 0 1 8 0v3"
-        style={{ transformOrigin: "16px 11px", transform: open ? "rotate(38deg) translateY(-3px)" : "none", transition: "transform .6s cubic-bezier(.2,.9,.2,1)" }}
-      />
-      <circle cx="12" cy="16" r="1.3" fill={color} stroke="none" />
-    </svg>
-  );
-}
-
-function ShieldIcon({ color, size = 22 }: { color: string; size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6z" fill={color + "26"} />
-      <path d="M9 12l2 2 4-4" />
-    </svg>
-  );
-}
-
-function CookieIcon({ color, size = 18 }: { color: string; size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-      <path d="M21 12a9 9 0 1 1-9-9 4 4 0 0 0 5 5 3 3 0 0 0 4 4z" fill={color + "26"} />
-      <circle cx="9" cy="10" r=".8" fill={color} />
-      <circle cx="14" cy="15" r=".8" fill={color} />
-      <circle cx="8" cy="15" r=".8" fill={color} />
-    </svg>
-  );
-}
-
-function PersonIcon({ color, kind, size = 30 }: { color: string; kind: "attacker" | "victim" | "server" | "ghost"; size?: number }) {
-  if (kind === "server") {
-    return (
-      <svg width={size} height={size} viewBox="0 0 32 32" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-        <rect x="5" y="5" width="22" height="9" rx="2" fill={color + "22"} />
-        <rect x="5" y="18" width="22" height="9" rx="2" fill={color + "22"} />
-        <circle cx="10" cy="9.5" r="1" fill={color} />
-        <circle cx="10" cy="22.5" r="1" fill={color} />
-      </svg>
-    );
-  }
-  if (kind === "ghost") {
-    return (
-      <svg width={size} height={size} viewBox="0 0 32 32" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M7 27V15a9 9 0 0 1 18 0v12l-3-2-3 2-3-2-3 2-3-2z" fill={color + "22"} />
-        <circle cx="12.5" cy="15" r="1.2" fill={color} />
-        <circle cx="19.5" cy="15" r="1.2" fill={color} />
-      </svg>
-    );
-  }
-  return (
-    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="16" cy="11" r="5" fill={color + "22"} />
-      <path d="M6 27c0-6 4.5-9 10-9s10 3 10 9" fill={color + "22"} />
-      {kind === "attacker" && <path d="M11 11h10" strokeWidth="3.5" />}
-    </svg>
-  );
 }
 
 /* ---- decision: paket data berjalan melewati komponen, lalu menabrak gerbang ---- */
@@ -351,7 +153,12 @@ function Gate({ open, bad, show }: { open: boolean; bad: boolean; show: boolean 
   const shift = open && show ? 46 : 0;
   const ease = "transform .9s cubic-bezier(.2,.9,.2,1)";
   return (
-    <svg viewBox="0 0 260 150" className="mx-auto w-full max-w-[340px]" role="img" aria-label={open ? "Gerbang terbuka" : "Gerbang tertutup"}>
+    <svg
+      viewBox="0 0 260 150"
+      className="mx-auto w-full max-w-[340px]"
+      role="img"
+      aria-label={open ? "Gerbang terbuka" : "Gerbang tertutup"}
+    >
       <rect x="92" y="22" width="76" height="70" rx="8" fill="#0D1117" stroke={c + "88"} strokeDasharray="4 4" />
       <text x="130" y="55" textAnchor="middle" fill={c} fontSize="12" fontFamily="monospace" fontWeight="700">
         DATA
@@ -361,7 +168,17 @@ function Gate({ open, bad, show }: { open: boolean; bad: boolean; show: boolean 
       </text>
       {open && show && (
         <g>
-          <line x1="130" y1="104" x2="130" y2="136" stroke={c} strokeWidth="3" strokeDasharray="6 6" className="fx-anim" style={{ animation: "fx-dash .5s linear infinite" }} />
+          <line
+            x1="130"
+            y1="104"
+            x2="130"
+            y2="136"
+            stroke={c}
+            strokeWidth="3"
+            strokeDasharray="6 6"
+            className="fx-anim"
+            style={{ animation: "fx-dash .5s linear infinite" }}
+          />
           <polygon points="130,146 122,134 138,134" fill={c} />
         </g>
       )}
@@ -455,7 +272,11 @@ function DecisionViz({ result, token, run }: VizProps) {
                   <span
                     key={`dot-${token}-${i}`}
                     className="fx-anim absolute left-1/2 h-2.5 w-2.5 -translate-x-1/2 rounded-full"
-                    style={{ backgroundColor: ACCENT, boxShadow: `0 0 10px 2px ${ACCENT}`, animation: "fx-travel .75s ease-in both" }}
+                    style={{
+                      backgroundColor: ACCENT,
+                      boxShadow: `0 0 10px 2px ${ACCENT}`,
+                      animation: "fx-travel .75s ease-in both",
+                    }}
                   />
                 )}
               </div>
@@ -470,7 +291,11 @@ function DecisionViz({ result, token, run }: VizProps) {
         style={{
           opacity: gateShown ? 1 : 0.2,
           borderColor: verdictShown ? vc : "#21262D",
-          animation: verdictShown ? (bad ? "fx-glow-red 1.3s ease-in-out 3" : "fx-glow-green 1.3s ease-in-out 2") : "none",
+          animation: verdictShown
+            ? bad
+              ? "fx-glow-red 1.3s ease-in-out 3"
+              : "fx-glow-green 1.3s ease-in-out 2"
+            : "none",
         }}
       >
         <Gate open={allow} bad={bad} show={verdictShown} />
@@ -485,7 +310,7 @@ function DecisionViz({ result, token, run }: VizProps) {
               animation: verdictShown ? (bad ? "fx-shake .6s both" : "fx-pop .5s both") : "none",
             }}
           >
-            {allow ? d.allowLabel ?? "ALLOW (akses diberikan)" : d.denyLabel ?? "DENY (akses ditolak)"}
+            {allow ? (d.allowLabel ?? "ALLOW (akses diberikan)") : (d.denyLabel ?? "DENY (akses ditolak)")}
           </p>
           <p className="mt-1 text-xs text-[#8B949E]">Seharusnya: {d.should === "allow" ? "ALLOW" : "DENY"}</p>
         </div>
@@ -510,7 +335,9 @@ function LedgerRow({ row, shown, max }: { row: Ledger["rows"][number]; shown: bo
   return (
     <div className="contents">
       <span className="py-1 font-sans text-[#C9D1D9]">{row.label}</span>
-      <span className="min-w-0 break-words rounded border border-[#30363D] bg-[#0D1117] px-2 py-1 text-[#8B949E]">{row.before}</span>
+      <span className="min-w-0 break-words rounded border border-[#30363D] bg-[#0D1117] px-2 py-1 text-[#8B949E]">
+        {row.before}
+      </span>
       <span
         className={`fx-anim relative min-w-0 break-words rounded border px-2 py-1 ${FADE}`}
         style={{
@@ -639,7 +466,10 @@ function ResponseViz({ payload, result, token, run }: VizProps) {
                   />
                 )}
                 {i === lastShownLine && !done && (
-                  <span className="fx-anim ml-0.5 inline-block h-3 w-1.5 bg-[#C9D1D9] align-middle" style={{ animation: "fx-blink 1s steps(1) infinite" }} />
+                  <span
+                    className="fx-anim ml-0.5 inline-block h-3 w-1.5 bg-[#C9D1D9] align-middle"
+                    style={{ animation: "fx-blink 1s steps(1) infinite" }}
+                  />
                 )}
               </p>
             );
@@ -659,7 +489,11 @@ function ResponseViz({ payload, result, token, run }: VizProps) {
         {r.learned.length === 0 ? (
           <p
             className={`fx-anim flex items-center gap-2 text-sm ${FADE}`}
-            style={{ opacity: n >= learnedStart ? 1 : 0, color: GREEN, animation: n >= learnedStart ? "fx-pop .5s both" : "none" }}
+            style={{
+              opacity: n >= learnedStart ? 1 : 0,
+              color: GREEN,
+              animation: n >= learnedStart ? "fx-pop .5s both" : "none",
+            }}
           >
             <ShieldIcon color={GREEN} />
             Tidak ada informasi baru.
@@ -772,7 +606,11 @@ function HealthViz({ result, token, run }: VizProps) {
               style={{
                 backgroundColor: statusColor,
                 boxShadow: `0 0 10px 2px ${statusColor}`,
-                animation: crashedNow ? "none" : stalledNow ? "fx-blink .8s steps(1) infinite" : "fx-glow-green 1.4s ease-in-out infinite",
+                animation: crashedNow
+                  ? "none"
+                  : stalledNow
+                    ? "fx-blink .8s steps(1) infinite"
+                    : "fx-glow-green 1.4s ease-in-out infinite",
               }}
             />
           </div>
@@ -783,7 +621,14 @@ function HealthViz({ result, token, run }: VizProps) {
             </p>
           </div>
         </div>
-        <svg viewBox={`0 0 ${W} 68`} className="mt-3 w-full" role="img" aria-label="Detak server dari waktu ke waktu" preserveAspectRatio="none" style={{ height: 70 }}>
+        <svg
+          viewBox={`0 0 ${W} 68`}
+          className="mt-3 w-full"
+          role="img"
+          aria-label="Detak server dari waktu ke waktu"
+          preserveAspectRatio="none"
+          style={{ height: 70 }}
+        >
           <line x1="0" y1="34" x2={W} y2="34" stroke="#21262D" strokeWidth="1" strokeDasharray="3 4" />
           {h.timeline.map((c, i) => (
             <path
@@ -917,13 +762,22 @@ function ExposureViz({ result, token, run }: VizProps) {
                   }}
                 >
                   {shown && ins.open && (
-                    <span className="fx-anim pointer-events-none absolute inset-0 rounded-md border-2" style={{ borderColor: RED, animation: "fx-ping 1s ease-out both" }} />
+                    <span
+                      className="fx-anim pointer-events-none absolute inset-0 rounded-md border-2"
+                      style={{ borderColor: RED, animation: "fx-ping 1s ease-out both" }}
+                    />
                   )}
                   <div className="flex items-center gap-2">
-                    {shown ? <LockIcon open={ins.open} color={ins.open ? RED : GREEN} size={20} /> : <LockIcon open={false} color="#6E7681" size={20} />}
+                    {shown ? (
+                      <LockIcon open={ins.open} color={ins.open ? RED : GREEN} size={20} />
+                    ) : (
+                      <LockIcon open={false} color="#6E7681" size={20} />
+                    )}
                     <div className="min-w-0">
                       <p className="truncate font-medium text-[#E6EDF3]">{ins.label}</p>
-                      <p style={{ color: shown ? (ins.open ? SOFT_RED : GREEN) : "#8B949E" }}>{!shown ? "..." : ins.open ? "terbuka" : "tetap aman"}</p>
+                      <p style={{ color: shown ? (ins.open ? SOFT_RED : GREEN) : "#8B949E" }}>
+                        {!shown ? "..." : ins.open ? "terbuka" : "tetap aman"}
+                      </p>
                     </div>
                   </div>
                 </div>
@@ -985,7 +839,11 @@ function SessionViz({ result, token, run }: VizProps) {
                       <span
                         key={`dot-${token}-${i}`}
                         className="fx-anim absolute left-1/2 h-2 w-2 -translate-x-1/2 rounded-full"
-                        style={{ backgroundColor: ACCENT, boxShadow: `0 0 8px 2px ${ACCENT}`, animation: "fx-travel .8s ease-in both" }}
+                        style={{
+                          backgroundColor: ACCENT,
+                          boxShadow: `0 0 8px 2px ${ACCENT}`,
+                          animation: "fx-travel .8s ease-in both",
+                        }}
                       />
                     )}
                   </span>
@@ -996,11 +854,18 @@ function SessionViz({ result, token, run }: VizProps) {
                 style={{
                   opacity: shown ? 1 : 0,
                   borderColor: shown ? (st.bad ? RED + "99" : "#30363D") : "#21262D",
-                  animation: shown ? (st.bad ? "fx-slide .45s both, fx-glow-red 1.2s ease-in-out 2 .3s" : "fx-slide .45s both") : "none",
+                  animation: shown
+                    ? st.bad
+                      ? "fx-slide .45s both, fx-glow-red 1.2s ease-in-out 2 .3s"
+                      : "fx-slide .45s both"
+                    : "none",
                 }}
               >
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded px-1.5 py-0.5 text-[11px] font-medium" style={{ color: a.color, backgroundColor: a.color + "22" }}>
+                  <span
+                    className="rounded px-1.5 py-0.5 text-[11px] font-medium"
+                    style={{ color: a.color, backgroundColor: a.color + "22" }}
+                  >
                     {a.label}
                   </span>
                   <span className="min-w-0 flex-1 text-sm text-[#E6EDF3]">{st.text}</span>
@@ -1031,7 +896,10 @@ function SessionViz({ result, token, run }: VizProps) {
                   </p>
                 )}
                 {st.cookie && shown && (
-                  <span className="fx-anim pointer-events-none absolute right-3 top-2" style={{ animation: "fx-fly 1.1s ease-in .3s both" }}>
+                  <span
+                    className="fx-anim pointer-events-none absolute right-3 top-2"
+                    style={{ animation: "fx-fly 1.1s ease-in .3s both" }}
+                  >
                     <CookieIcon color={AMBER} size={18} />
                   </span>
                 )}
@@ -1046,14 +914,21 @@ function SessionViz({ result, token, run }: VizProps) {
         style={{
           opacity: stepsDone ? 1 : 0.15,
           borderColor: sceneShown ? vc : "#21262D",
-          animation: sceneShown ? (v.attackerIn ? "fx-glow-red 1.3s ease-in-out 3" : "fx-glow-green 1.3s ease-in-out 2") : "none",
+          animation: sceneShown
+            ? v.attackerIn
+              ? "fx-glow-red 1.3s ease-in-out 3"
+              : "fx-glow-green 1.3s ease-in-out 2"
+            : "none",
         }}
       >
         <p className={`mb-2 ${SMALL}`}>{v.verdictTitle ?? "ID sesi yang dipegang penyerang"}</p>
         <div className="flex items-center gap-2">
           <div className="flex min-w-0 flex-col items-center gap-1">
             <PersonIcon color={SOFT_RED} kind="attacker" size={34} />
-            <span className="max-w-[7.5rem] truncate rounded-full border border-[#F85149]/50 bg-[#F85149]/10 px-2 py-0.5 font-mono text-[10px] text-[#FF7B72]" title={held}>
+            <span
+              className="max-w-[7.5rem] truncate rounded-full border border-[#F85149]/50 bg-[#F85149]/10 px-2 py-0.5 font-mono text-[10px] text-[#FF7B72]"
+              title={held}
+            >
               {held}
             </span>
           </div>
@@ -1068,7 +943,10 @@ function SessionViz({ result, token, run }: VizProps) {
               strokeDasharray="7 6"
               strokeLinecap="round"
               className="fx-anim"
-              style={{ animation: sceneShown && v.attackerIn ? "fx-dash .5s linear infinite" : "none", vectorEffect: "non-scaling-stroke" }}
+              style={{
+                animation: sceneShown && v.attackerIn ? "fx-dash .5s linear infinite" : "none",
+                vectorEffect: "non-scaling-stroke",
+              }}
             />
             {sceneShown && v.attackerIn && <polygon points="100,12 88,5 88,19" fill={vc} />}
             {sceneShown && !v.attackerIn && (
@@ -1080,7 +958,10 @@ function SessionViz({ result, token, run }: VizProps) {
           </svg>
           <div className="relative flex min-w-0 flex-col items-center gap-1">
             {sceneShown && v.attackerIn && (
-              <span className="fx-anim absolute top-1 h-10 w-10 rounded-full border-2" style={{ borderColor: RED, animation: "fx-ping 1.1s ease-out 3" }} />
+              <span
+                className="fx-anim absolute top-1 h-10 w-10 rounded-full border-2"
+                style={{ borderColor: RED, animation: "fx-ping 1.1s ease-out 3" }}
+              />
             )}
             <span
               className="fx-anim flex h-[34px] w-[34px] items-center justify-center rounded-lg border-2"
@@ -1100,7 +981,9 @@ function SessionViz({ result, token, run }: VizProps) {
           className="fx-anim mt-2 text-sm font-medium"
           style={{ color: vc, opacity: sceneShown ? 1 : 0, animation: sceneShown ? "fx-rise .5s both" : "none" }}
         >
-          {v.attackerIn ? v.verdictBad ?? "Terautentikasi sebagai korban" : v.verdictGood ?? "Tidak berguna (tidak terautentikasi)"}
+          {v.attackerIn
+            ? (v.verdictBad ?? "Terautentikasi sebagai korban")
+            : (v.verdictGood ?? "Tidak berguna (tidak terautentikasi)")}
         </p>
       </div>
       <p className={`${CAPTION} ${FADE}`} style={{ opacity: sceneShown ? 1 : 0, color: bad ? SOFT_RED : GREEN }}>
@@ -1122,7 +1005,7 @@ function CompareViz({ result, token, run }: VizProps) {
   const stampShown = n >= rows.length;
   const capShown = n >= rows.length + 1;
   const vc = bad ? RED : GREEN;
-  const stamp = distinguishable ? c.yes ?? "BISA DIBEDAKAN" : c.no ?? "TIDAK BISA DIBEDAKAN";
+  const stamp = distinguishable ? (c.yes ?? "BISA DIBEDAKAN") : (c.no ?? "TIDAK BISA DIBEDAKAN");
 
   return (
     <div className="space-y-3">
@@ -1188,7 +1071,11 @@ function CompareViz({ result, token, run }: VizProps) {
         style={{
           borderColor: stampShown ? vc : "#21262D",
           backgroundColor: stampShown ? vc + "10" : "#0D1117",
-          animation: stampShown ? (bad ? "fx-glow-red 1.2s ease-in-out 3" : "fx-glow-green 1.2s ease-in-out 2") : "none",
+          animation: stampShown
+            ? bad
+              ? "fx-glow-red 1.2s ease-in-out 3"
+              : "fx-glow-green 1.2s ease-in-out 2"
+            : "none",
         }}
       >
         <p
@@ -1243,7 +1130,12 @@ function NetworkViz({ result, token, run }: VizProps) {
   return (
     <div className="space-y-3">
       <div className="rounded-lg border border-[#30363D] bg-[#0D1117] p-2">
-        <svg viewBox="0 0 400 236" className="w-full" role="img" aria-label="Peta jaringan: pengguna, server aplikasi, internet publik, dan jaringan internal">
+        <svg
+          viewBox="0 0 400 236"
+          className="w-full"
+          role="img"
+          aria-label="Peta jaringan: pengguna, server aplikasi, internet publik, dan jaringan internal"
+        >
           {/* zona internal */}
           <rect
             x="252"
@@ -1281,7 +1173,13 @@ function NetworkViz({ result, token, run }: VizProps) {
           {/* pengguna */}
           <g transform="translate(16,96)">
             <circle cx="16" cy="9" r="7" fill={ACCENT + "33"} stroke={ACCENT} strokeWidth="2" />
-            <path d="M3 32c0-8 6-12 13-12s13 4 13 12" fill={ACCENT + "22"} stroke={ACCENT} strokeWidth="2" strokeLinecap="round" />
+            <path
+              d="M3 32c0-8 6-12 13-12s13 4 13 12"
+              fill={ACCENT + "22"}
+              stroke={ACCENT}
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
           </g>
           <text x="32" y="142" textAnchor="middle" fill="#C9D1D9" fontSize="9">
             Penyerang
@@ -1299,9 +1197,28 @@ function NetworkViz({ result, token, run }: VizProps) {
 
           {/* gerbang validasi */}
           <g>
-            <line x1="214" y1="86" x2="214" y2="138" stroke={gateColor} strokeWidth={w.gate.state === "none" ? 2 : 5} strokeDasharray={w.gate.state === "none" ? "3 5" : "0"} strokeLinecap="round" opacity={w.gate.state === "open" ? 0.45 : 1} />
+            <line
+              x1="214"
+              y1="86"
+              x2="214"
+              y2="138"
+              stroke={gateColor}
+              strokeWidth={w.gate.state === "none" ? 2 : 5}
+              strokeDasharray={w.gate.state === "none" ? "3 5" : "0"}
+              strokeLinecap="round"
+              opacity={w.gate.state === "open" ? 0.45 : 1}
+            />
             {n >= 2 && w.gate.state === "closed" && !w.passed && (
-              <circle className="fx-anim" cx="214" cy="112" r="14" fill="none" stroke={GREEN} strokeWidth="2" style={{ animation: "fx-ping .9s ease-out 2", transformOrigin: "214px 112px" }} />
+              <circle
+                className="fx-anim"
+                cx="214"
+                cy="112"
+                r="14"
+                fill="none"
+                stroke={GREEN}
+                strokeWidth="2"
+                style={{ animation: "fx-ping .9s ease-out 2", transformOrigin: "214px 112px" }}
+              />
             )}
             <text x="214" y="78" textAnchor="middle" fill={gateColor} fontSize="8.5" fontWeight="700">
               {w.gate.label}
@@ -1317,9 +1234,28 @@ function NetworkViz({ result, token, run }: VizProps) {
             return (
               <g key={k}>
                 {lit && internal && (
-                  <circle className="fx-anim" cx={t.x - 52} cy={t.y} r="12" fill="none" stroke={RED} strokeWidth="2" style={{ animation: "fx-ping 1s ease-out 3", transformOrigin: `${t.x - 52}px ${t.y}px` }} />
+                  <circle
+                    className="fx-anim"
+                    cx={t.x - 52}
+                    cy={t.y}
+                    r="12"
+                    fill="none"
+                    stroke={RED}
+                    strokeWidth="2"
+                    style={{ animation: "fx-ping 1s ease-out 3", transformOrigin: `${t.x - 52}px ${t.y}px` }}
+                  />
                 )}
-                <rect x={t.x - 52} y={t.y - 13} width="104" height="26" rx="6" fill={lit ? c + "22" : "#161B22"} stroke={c} strokeWidth={lit ? 2.2 : 1.2} style={{ transition: "all .5s" }} />
+                <rect
+                  x={t.x - 52}
+                  y={t.y - 13}
+                  width="104"
+                  height="26"
+                  rx="6"
+                  fill={lit ? c + "22" : "#161B22"}
+                  stroke={c}
+                  strokeWidth={lit ? 2.2 : 1.2}
+                  style={{ transition: "all .5s" }}
+                />
                 <text x={t.x - 38} y={t.y - 1} fill={lit ? c : "#C9D1D9"} fontSize="9" fontWeight="700">
                   {t.name}
                 </text>
@@ -1347,7 +1283,11 @@ function NetworkViz({ result, token, run }: VizProps) {
       <div className="rounded-md border border-[#30363D] bg-[#0D1117] px-3 py-2">
         <p className={SMALL}>URL yang dikirim pengguna</p>
         <p className="break-all font-mono text-xs text-[#E6EDF3]">{w.url}</p>
-        {w.gate.note && <p className="mt-1 text-xs" style={{ color: gateColor }}>{w.gate.label}: {w.gate.note}</p>}
+        {w.gate.note && (
+          <p className="mt-1 text-xs" style={{ color: gateColor }}>
+            {w.gate.label}: {w.gate.note}
+          </p>
+        )}
       </div>
 
       {w.leaked && w.leaked.length > 0 && (
@@ -1373,9 +1313,7 @@ function NetworkViz({ result, token, run }: VizProps) {
 function VizPanel(props: VizProps & { onReplay: () => void; L: Required<Labels> }) {
   const { payload, result, L, onReplay } = props;
   let body;
-  if (!props.result) {
-    body = <p className="text-sm text-[#8B949E]">Hasil untuk skenario ini belum tersedia di implementasi ini.</p>;
-  } else if (result.decision) body = <DecisionViz {...props} />;
+  if (result.decision) body = <DecisionViz {...props} />;
   else if (result.ledger) body = <LedgerViz {...props} />;
   else if (result.response) body = <ResponseViz {...props} />;
   else if (result.health) body = <HealthViz {...props} />;
@@ -1389,7 +1327,9 @@ function VizPanel(props: VizProps & { onReplay: () => void; L: Required<Labels> 
     <div className="flex h-full flex-col rounded-lg border border-[#21262D] bg-[#161B22]">
       <div className="flex flex-wrap items-center gap-2 border-b border-[#21262D] px-4 py-2.5 text-xs text-[#8B949E]">
         <span className="font-medium text-[#E6EDF3]">{L.vizTitle}</span>
-        <span className="rounded bg-[#F85149]/15 px-1.5 py-0.5 font-mono text-[#F85149]">{payload.id.toUpperCase()}</span>
+        <span className="rounded bg-[#F85149]/15 px-1.5 py-0.5 font-mono text-[#F85149]">
+          {payload.id.toUpperCase()}
+        </span>
         <span className="flex-1">{L.vizHint}</span>
         <button
           type="button"
@@ -1408,481 +1348,35 @@ function VizPanel(props: VizProps & { onReplay: () => void; L: Required<Labels> 
 }
 
 /* ------------------------------------------------------------------ */
-/* Main renderer                                                       */
+/* Entry point template                                                */
 /* ------------------------------------------------------------------ */
 
 export default function FaultSimulation({ config }: { config: FaultConfig }) {
-  const { payloads, variants } = config;
   const L: Required<Labels> = { ...DEFAULT_LABELS, ...(config.labels ?? {}) };
 
-  const tour = useMemo(
-    () =>
-      (config.tour ?? []).filter(
-        (s) =>
-          variants.some((v) => v.id === s.variant) &&
-          (!s.focus || payloads.some((p) => p.id === s.focus)),
-      ),
-    [config.tour, variants, payloads],
-  );
-  const rules = (config.rules ?? []).filter((r) => variants.some((v) => v.id === r.proof));
-
-  const [variantId, setVariantId] = useState(variants[0].id);
-  const [visited, setVisited] = useState<Set<string>>(() => new Set([variants[0].id]));
-  const [pinned, setPinned] = useState<string | null>(null);
-  const [tourStep, setTourStep] = useState<number | null>(null);
-  const [autoplay, setAutoplay] = useState(false);
-  const [runKey, setRunKey] = useState(0);
-  const [seen, setSeen] = useState(false);
-  const [openId, setOpenId] = useState<string | null>(null);
-  const animRef = useRef<HTMLDivElement>(null);
-  const barRef = useRef<HTMLDivElement>(null);
-
-  const step = tourStep !== null ? (tour[tourStep] ?? null) : null;
-  const activeVariantId = step ? step.variant : variantId;
-  const pinnedId = step ? (step.focus ?? null) : pinned;
-  const variant = variants.find((v) => v.id === activeVariantId) ?? variants[0];
-
-  function leaveTour() {
-    if (step) {
-      setVariantId(step.variant);
-      setPinned(step.focus ?? null);
-    }
-    setTourStep(null);
-    setAutoplay(false);
-  }
-  function selectVariant(id: string) {
-    setPinned(pinnedId);
-    setTourStep(null);
-    setAutoplay(false);
-    setVariantId(id);
-    setVisited((prev) => new Set(prev).add(id));
-  }
-  function pickPayload(id: string) {
-    if (step) {
-      setVariantId(step.variant);
-      setTourStep(null);
-      setAutoplay(false);
-    }
-    setPinned(id);
-  }
-  function goStep(i: number) {
-    const s = tour[i];
-    if (!s) return;
-    setTourStep(i);
-    setVisited((prev) => new Set(prev).add(s.variant));
-  }
-  function startTour() {
-    setSeen(true);
-    setVisited(new Set([tour[0].variant]));
-    setRunKey((k) => k + 1);
-    setTourStep(0);
-  }
-
-  useEffect(() => {
-    if (tourStep === null || !autoplay) return;
-    const t = setTimeout(() => {
-      if (tourStep >= tour.length - 1) {
-        setAutoplay(false);
-        return;
-      }
-      const next = tourStep + 1;
-      setTourStep(next);
-      setVisited((prev) => new Set(prev).add(tour[next].variant));
-    }, STEP_MS);
-    return () => clearTimeout(t);
-  }, [tourStep, autoplay, tour]);
-
-  useEffect(() => {
-    if (tourStep === null || !autoplay) return;
-    const el = barRef.current;
-    if (!el || typeof el.animate !== "function") return;
-    const anim = el.animate([{ width: "0%" }, { width: "100%" }], {
-      duration: STEP_MS,
-      easing: "linear",
-      fill: "forwards",
-    });
-    return () => anim.cancel();
-  }, [tourStep, autoplay]);
-
-  useEffect(() => {
-    const el = animRef.current;
-    if (!el || seen) return;
-    const io = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setSeen(true);
-          io.disconnect();
-        }
-      },
-      { threshold: 0.2 },
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, [seen]);
-
-  const tag = TAG[variant.tag] ?? TAG.weak;
-
-  const autoFocusId =
-    payloads.find((p) => {
-      const r = variant.results[p.id];
-      return r && r.outcome !== "neutralized";
-    })?.id ?? payloads[0].id;
-  const focusId = pinnedId && payloads.some((p) => p.id === pinnedId) ? pinnedId : autoFocusId;
-  const focusPayload = payloads.find((p) => p.id === focusId) ?? payloads[0];
-  const focusResult = variant.results[focusPayload.id];
-
-  const asmToken = `${variant.id}:${focusId}:${runKey}`;
-  const assembled = useArrived(asmToken, seen);
-
-  const known = payloads.filter((p) => variant.results[p.id]);
-  const through = known.filter((p) => variant.results[p.id]?.outcome !== "neutralized").length;
-  const scoreColor = through === 0 ? GREEN : through === known.length ? RED : AMBER;
-  const scoreText =
-    known.length === 0
-      ? ""
-      : (through === 0 ? L.allSafe : L.someBad)
-          .replace("{n}", String(through))
-          .replace("{total}", String(known.length));
-
-  const baseLines = new Set(variants[0].code.split("\n").map((l) => l.trim()));
-  const codeLines = variant.code.split("\n").map((text) => ({
-    text,
-    changed: variant.id !== variants[0].id && text.trim() !== "" && !baseLines.has(text.trim()),
-  }));
-  const hasChanged = codeLines.some((l) => l.changed);
-
-  const matrixCols = { gridTemplateColumns: `1fr repeat(${payloads.length}, 2rem)` };
-  const navBtn =
-    "rounded-md border px-3.5 py-2 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40";
-
   return (
-    <section
-      aria-label="Simulasi interaktif"
-      className="my-10 space-y-6 lg:relative lg:left-1/2 lg:w-[min(68rem,calc(100vw_-_4rem))] lg:-translate-x-1/2"
-    >
-      <style>{FX_CSS}</style>
-      {/* Controls */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <p className="mb-2 text-sm font-medium text-[#E6EDF3]">
-            Pilih implementasi, lalu lihat apa yang terjadi saat ada yang gagal
-          </p>
-          <div role="group" aria-label="Pilih implementasi" className="flex flex-wrap gap-2">
-            {variants.map((v) => {
-              const active = v.id === variant.id;
-              return (
-                <button
-                  key={v.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => selectVariant(v.id)}
-                  className={`rounded-md border px-4 py-2.5 text-sm transition-colors ${
-                    active
-                      ? "border-[#F0883E] bg-[#F0883E]/10 font-medium text-[#F0883E]"
-                      : "border-[#21262D] text-[#8B949E] hover:border-[#8B949E] hover:text-[#E6EDF3]"
-                  }`}
-                >
-                  {v.label}
-                </button>
-              );
-            })}
+    <SimulationShell
+      config={config}
+      labels={L}
+      controlsTitle="Pilih implementasi, lalu lihat apa yang terjadi saat ada yang gagal"
+      gridClass="lg:items-start"
+      rightClass="lg:sticky lg:top-6 lg:self-start"
+      renderRight={(c) =>
+        c.result ? (
+          <VizPanel
+            payload={c.payload}
+            result={c.result}
+            token={c.token}
+            run={c.run}
+            L={L}
+            onReplay={c.replay}
+          />
+        ) : (
+          <div className="rounded-lg border border-[#21262D] bg-[#161B22] p-4 text-sm text-[#8B949E]">
+            {L.missing}
           </div>
-        </div>
-        {tour.length > 0 && !step && (
-          <button
-            type="button"
-            onClick={startTour}
-            className="rounded-md bg-[#F0883E] px-4 py-2.5 text-sm font-medium text-[#0D1117] transition-colors hover:bg-[#F0883E]/90"
-          >
-            Mulai pemandu
-          </button>
-        )}
-      </div>
-
-      {/* Guided tour */}
-      {step && tourStep !== null && (
-        <div role="status" className="rounded-lg border border-[#F0883E]/40 bg-[#F0883E]/5 p-4">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="min-w-0 flex-1">
-              <p className="mb-1 text-xs font-medium text-[#F0883E]">
-                Pemandu · langkah {tourStep + 1} dari {tour.length}
-              </p>
-              <p className="text-base leading-relaxed text-[#E6EDF3]">{step.caption}</p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={tourStep === 0}
-                onClick={() => goStep(tourStep - 1)}
-                className={`${navBtn} border-[#21262D] text-[#C9D1D9] hover:border-[#8B949E]`}
-              >
-                Kembali
-              </button>
-              <button
-                type="button"
-                onClick={() => (tourStep >= tour.length - 1 ? leaveTour() : goStep(tourStep + 1))}
-                className={`${navBtn} border-[#F0883E] bg-[#F0883E] font-medium text-[#0D1117] hover:bg-[#F0883E]/90`}
-              >
-                {tourStep >= tour.length - 1 ? "Selesai" : "Lanjut"}
-              </button>
-              <button
-                type="button"
-                aria-pressed={autoplay}
-                onClick={() => setAutoplay((a) => !a)}
-                className={`${navBtn} ${
-                  autoplay
-                    ? "border-[#F0883E] text-[#F0883E]"
-                    : "border-[#21262D] text-[#8B949E] hover:border-[#8B949E]"
-                }`}
-              >
-                Otomatis
-              </button>
-              <button
-                type="button"
-                onClick={leaveTour}
-                className={`${navBtn} border-transparent text-[#8B949E] hover:text-[#E6EDF3]`}
-              >
-                Keluar
-              </button>
-            </div>
-          </div>
-          <div className="mt-4 flex gap-1.5" aria-hidden="true">
-            {tour.map((_, i) => (
-              <span key={i} className={`h-1.5 flex-1 rounded ${i <= tourStep ? "bg-[#F0883E]" : "bg-[#21262D]"}`} />
-            ))}
-          </div>
-          {autoplay && (
-            <div className="mt-1.5 h-0.5 overflow-hidden rounded bg-[#21262D]" aria-hidden="true">
-              <div ref={barRef} key={tourStep} className="h-full w-0 bg-[#F0883E]/70" />
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Code (left) | visualization (right) */}
-      <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
-        <div
-          className="min-w-0 overflow-hidden rounded-lg border border-[#21262D] bg-[#161B22]"
-          style={{ borderLeft: `4px solid ${tag.color}` }}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#21262D] px-4 py-2.5 text-xs text-[#8B949E]">
-            <span className="font-medium text-[#E6EDF3]">{variant.label}</span>
-            {hasChanged && (
-              <span className="flex items-center gap-1.5">
-                <span className="inline-block h-2.5 w-2.5 rounded-sm bg-[#F0883E]" />
-                baris yang berubah dari kode awal
-              </span>
-            )}
-          </div>
-          <div className="py-3 font-mono text-[13px] leading-6 sm:text-sm">
-            {codeLines.map((l, i) => (
-              <div
-                key={i}
-                style={{ paddingInline: 16 }}
-                className={`whitespace-pre-wrap break-words border-l-2 ${
-                  l.changed ? "border-[#F0883E] bg-[#F0883E]/10 text-[#E6EDF3]" : "border-transparent text-[#C9D1D9]"
-                }`}
-              >
-                {l.text === "" ? " " : l.text}
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div ref={animRef} className="min-w-0 lg:sticky lg:top-6 lg:self-start">
-          {focusResult ? (
-            <VizPanel
-              payload={focusPayload}
-              result={focusResult}
-              token={asmToken}
-              run={assembled}
-              L={L}
-              onReplay={() => setRunKey((k) => k + 1)}
-            />
-          ) : (
-            <div className="rounded-lg border border-[#21262D] bg-[#161B22] p-4 text-sm text-[#8B949E]">
-              Hasil untuk skenario ini belum tersedia di implementasi ini.
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Verdict */}
-      <div
-        aria-live="polite"
-        className="flex flex-col gap-4 rounded-lg border border-[#21262D] bg-[#161B22] p-5 lg:flex-row lg:items-start lg:gap-8"
-        style={{ borderLeft: `4px solid ${tag.color}` }}
-      >
-        <div className="flex flex-wrap items-center gap-3 lg:w-72 lg:shrink-0 lg:flex-col lg:items-start">
-          <span className={`rounded-full border px-3 py-1 text-sm font-semibold ${tag.cls}`}>{tag.label}</span>
-          {scoreText && (
-            <span className="text-base font-semibold" style={{ color: scoreColor }}>
-              {scoreText}
-            </span>
-          )}
-        </div>
-        <p className="min-w-0 flex-1 text-base leading-relaxed text-[#E6EDF3]">{variant.explanation}</p>
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-2 lg:grid-rows-[auto_1fr] lg:items-start">
-        {/* Matrix */}
-        <div className="min-w-0 lg:col-start-1">
-          <p className="mb-2 text-sm font-medium text-[#E6EDF3]">
-            Perbandingan implementasi{" "}
-            <span className="font-normal text-[#8B949E]">(terisi saat kamu mencoba tiap pilihan)</span>
-          </p>
-          <div className="overflow-hidden rounded-lg border border-[#21262D] bg-[#161B22]">
-            <div
-              className="grid items-center gap-x-2 border-b border-[#21262D] px-4 py-2 text-xs text-[#8B949E]"
-              style={matrixCols}
-            >
-              <span>Implementasi</span>
-              {payloads.map((p) => (
-                <span key={p.id} className="text-center font-mono">
-                  {p.id.toUpperCase()}
-                </span>
-              ))}
-            </div>
-            {variants.map((v) => {
-              const active = v.id === variant.id;
-              const tried = visited.has(v.id);
-              return (
-                <button
-                  key={v.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => selectVariant(v.id)}
-                  className={`grid w-full items-center gap-x-2 border-b border-[#21262D] px-4 py-3 text-left text-sm transition-colors last:border-b-0 ${
-                    active ? "bg-[#F0883E]/10 text-[#F0883E]" : "text-[#C9D1D9] hover:bg-[#0D1117]"
-                  }`}
-                  style={matrixCols}
-                >
-                  <span>{v.label}</span>
-                  {payloads.map((p) => {
-                    const r = v.results[p.id];
-                    const oo = r ? OUTCOME[r.outcome] : undefined;
-                    return (
-                      <span key={p.id} className="flex justify-center">
-                        {tried && oo ? (
-                          <>
-                            <span className="inline-block h-3.5 w-3.5 rounded-full" style={{ background: oo.color }} />
-                            <span className="sr-only">{r?.label ?? oo.label}</span>
-                          </>
-                        ) : (
-                          <span className="text-[#8B949E]">{tried ? "–" : "?"}</span>
-                        )}
-                      </span>
-                    );
-                  })}
-                </button>
-              );
-            })}
-          </div>
-          <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#8B949E]">
-            <span className="flex items-center gap-1.5">
-              <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#F85149]" />
-              {L.legendBad}
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#3FB950]" />
-              {L.legendGood}
-            </span>
-          </p>
-        </div>
-
-        {/* Scenario list */}
-        <div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-          <p className="mb-2 text-sm font-medium text-[#E6EDF3]">
-            {L.list} <span className="font-normal text-[#8B949E]">{L.listHint}</span>
-          </p>
-          <ul className="space-y-2">
-            {payloads.map((p) => {
-              const r = variant.results[p.id];
-              const oo = r ? OUTCOME[r.outcome] : undefined;
-              const open = openId === p.id;
-              const focused = p.id === focusId;
-              return (
-                <li
-                  key={p.id}
-                  className={`rounded-lg border bg-[#161B22] ${focused ? "border-[#F0883E]/50" : "border-[#21262D]"}`}
-                >
-                  <button
-                    type="button"
-                    aria-expanded={open}
-                    onClick={() => {
-                      pickPayload(p.id);
-                      setOpenId(open ? null : p.id);
-                    }}
-                    className="flex w-full items-start gap-3 p-3.5 text-left"
-                  >
-                    <span className="mt-0.5 shrink-0 rounded bg-[#F85149]/15 px-1.5 py-0.5 font-mono text-xs text-[#F85149]">
-                      {p.id.toUpperCase()}
-                    </span>
-                    <span className="min-w-0 flex-1 break-words text-sm text-[#F0883E]">{p.raw}</span>
-                    <span aria-hidden="true" className="shrink-0 text-base text-[#8B949E]">
-                      {open ? "−" : "+"}
-                    </span>
-                  </button>
-                  <div className="space-y-2 px-3.5 pb-3.5">
-                    {r && oo ? (
-                      <>
-                        <span
-                          className={`inline-block rounded-full border px-2.5 py-0.5 text-xs font-medium ${oo.cls}`}
-                        >
-                          {r.label ?? oo.label}
-                        </span>
-                        <p className="text-sm leading-relaxed text-[#C9D1D9]">{r.reason}</p>
-                      </>
-                    ) : (
-                      <p className="text-sm text-[#8B949E]">
-                        Hasil untuk skenario ini belum tersedia di implementasi ini.
-                      </p>
-                    )}
-                    {open && (
-                      <div className="border-t border-[#21262D] pt-2">
-                        <p className="mb-1 text-sm font-medium text-[#E6EDF3]">{L.detail}</p>
-                        <p className="text-sm leading-relaxed text-[#C9D1D9]">{p.explains}</p>
-                      </div>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-
-        {/* Rules */}
-        {rules.length > 0 && (
-          <div className="min-w-0 lg:col-start-1">
-            <p className="mb-2 text-sm font-medium text-[#E6EDF3]">Aturan untuk developer</p>
-            <div className="grid gap-3">
-              {rules.map((r, i) => {
-                const proof = variants.find((v) => v.id === r.proof);
-                return (
-                  <div key={i} className="flex gap-3 rounded-lg border border-[#21262D] bg-[#161B22] p-4">
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#F0883E]/15 font-mono text-xs text-[#F0883E]">
-                      {i + 1}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[#E6EDF3]">{r.title}</p>
-                      <p className="mt-1 text-sm leading-relaxed text-[#C9D1D9]">{r.text}</p>
-                      {proof && (
-                        <button
-                          type="button"
-                          onClick={() => selectVariant(proof.id)}
-                          className="mt-3 rounded border border-[#21262D] px-3 py-2 text-xs text-[#F0883E] transition-colors hover:border-[#F0883E]"
-                        >
-                          Lihat buktinya: {proof.label}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </div>
-    </section>
+        )
+      }
+    />
   );
 }

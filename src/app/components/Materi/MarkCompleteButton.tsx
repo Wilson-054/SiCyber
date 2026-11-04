@@ -1,36 +1,27 @@
-// Save as: app/components/Materi/MarkCompleteButton.tsx (replaces existing file)
 "use client";
 
 import { useState, useTransition } from "react";
-import {
-  markMaterialComplete,
-  getNextRecommendedCategoryAction,
-} from "@/app/materi/actions";
-import NextCategoryPrompt from "@/app/components/Materi/NextCategoryPrompt";
+import { markMaterialComplete } from "@/app/materi/actions";
 import CertificateAwardedModal, {
   type AwardedCertification,
 } from "@/app/components/Materi/CertificateAwardedModal";
-
-type RecommendedCategory = { id: string; code: string; name: string } | null;
 
 export default function MarkCompleteButton({
   materialId,
   categoryId,
   categoryCode,
   initialCompleted,
-  isLastMaterial,
 }: {
   materialId: string;
   categoryId: string;
   categoryCode: string;
   initialCompleted: boolean;
-  isLastMaterial: boolean;
+  /** Tidak lagi dipakai: prompt kategori berikutnya hanya muncul setelah post test. */
+  isLastMaterial?: boolean;
 }) {
   const [completed, setCompleted] = useState(initialCompleted);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
-  const [showPrompt, setShowPrompt] = useState(false);
-  const [recommended, setRecommended] = useState<RecommendedCategory>(null);
   const [newCertifications, setNewCertifications] = useState<AwardedCertification[]>([]);
   const [showCertModal, setShowCertModal] = useState(false);
 
@@ -44,12 +35,6 @@ export default function MarkCompleteButton({
         if (result.newCertifications.length > 0) {
           setNewCertifications(result.newCertifications);
           setShowCertModal(true);
-        }
-
-        if (isLastMaterial && !initialCompleted) {
-          const next = await getNextRecommendedCategoryAction(categoryId);
-          setRecommended(next);
-          setShowPrompt(true);
         }
       } catch (e) {
         setError(e instanceof Error ? e.message : "Gagal menyimpan progres.");
@@ -72,19 +57,10 @@ export default function MarkCompleteButton({
       </button>
       {error && <p className="text-xs text-[#F85149]">{error}</p>}
 
-      {/* Modal sertifikat ditampilkan lebih dulu; prompt kategori berikutnya
-          menunggu sampai modal sertifikat ditutup supaya tidak tumpang tindih. */}
       {showCertModal && (
         <CertificateAwardedModal
           certifications={newCertifications}
           onClose={() => setShowCertModal(false)}
-        />
-      )}
-
-      {showPrompt && !showCertModal && (
-        <NextCategoryPrompt
-          recommended={recommended}
-          onClose={() => setShowPrompt(false)}
         />
       )}
     </div>

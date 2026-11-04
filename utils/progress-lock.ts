@@ -116,7 +116,7 @@ export async function getCategorySequenceState(
     supabase.from("exercises").select("id, order_index").eq("category_id", categoryId),
     supabase
       .from("user_progress")
-      .select("material_id, material_completed, exercise_id, exercise_status")
+      .select("material_id, material_completed, exercise_id, exercise_completed")
       .eq("user_id", userId)
       .eq("category_id", categoryId),
     getCategoryQuizzes(supabase, categoryId),
@@ -135,7 +135,7 @@ export async function getCategorySequenceState(
     if (row.material_id && row.material_completed) {
       completedKeys.add(itemKey("material", row.material_id));
     }
-    if (row.exercise_id && row.exercise_status === "completed") {
+    if (row.exercise_id && row.exercise_completed  === true) {
       completedKeys.add(itemKey("exercise", row.exercise_id));
     }
   }

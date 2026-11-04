@@ -4,7 +4,13 @@ import { Children, isValidElement } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { createClient } from "@/../utils/supabase/server";
-import { getCategorySequenceState, itemKey } from "@/../utils/progress-lock";
+import {
+  buildSequence,
+  getCategorySequenceState,
+  itemKey,
+  type CategorySequenceState,
+} from "@/../utils/progress-lock";
+import { getCategoryQuizzes, type QuizGroup } from "@/../utils/Quiz/quiz";
 import MarkCompleteButton from "@/app/components/Materi/MarkCompleteButton";
 import SimulationEmbedLazy from "@/app/components/Materi/SimulationEmbedLazy";
 import type { SimulationRow } from "@/app/components/Materi/SimulationEmbed";
@@ -15,15 +21,10 @@ type Material = {
   id: string;
   title: string;
   content: string;
-  difficulty_level: number;
   order_index: number;
 };
 
-const DIFFICULTY_LABEL: Record<number, string> = {
-  1: "Dasar",
-  2: "Menengah",
-  3: "Lanjut",
-};
+type NavItem = { label: string; title: string; href: string };
 
 const markdownComponents = {
   h2: (props: React.ComponentProps<"h2">) => (
@@ -59,7 +60,6 @@ const markdownComponents = {
   ),
 };
 
-// True when a <pre> only wraps a ```simulation block, so we can skip the code-box wrapper.
 function isSimBlock(children: React.ReactNode) {
   const first = Children.toArray(children)[0];
   return (
@@ -75,31 +75,78 @@ export default async function MaterialDetailPage({
 }) {
   const { code, materialId } = await params;
   const supabase = await createClient();
-
-  const { data: category } = await supabase
+  const { data: category, error: categoryError } = await supabase
     .from("categories")
-    .select("id, code, name")
-    .eq("code", code.toUpperCase())
-    .single();
+    .select("id, owasp_rank, name")
+    .eq("owasp_rank", code.trim().toUpperCase())
+    .maybeSingle();
 
+  if (categoryError) throw new Error(`Gagal memuat kategori: ${categoryError.message}`);
   if (!category) notFound();
 
-  const { data: materials } = await supabase
-    .from("materials")
-    .select("id, title, content, difficulty_level, order_index")
-    .eq("category_id", category.id)
-    .order("order_index", { ascending: true });
+  const rank = category.owasp_rank as string;
+
+  const [{ data: materials }, { data: exercises }, quizData] = await Promise.all([
+    supabase
+      .from("materials")
+      .select("id, title, content, order_index")
+      .eq("category_id", category.id)
+      .order("order_index", { ascending: true }),
+    supabase
+      .from("exercises")
+      .select("id, slug, title, order_index")
+      .eq("category_id", category.id)
+      .order("order_index", { ascending: true }),
+    getCategoryQuizzes(supabase, category.id).catch(() => ({
+      quizzes: [] as QuizGroup[],
+      posttest: null as QuizGroup | null,
+    })),
+  ]);
 
   const list = (materials ?? []) as Material[];
-  const currentIndex = list.findIndex((m) => m.id === materialId);
-  const material = currentIndex >= 0 ? list[currentIndex] : null;
-
+  const material = list.find((m) => m.id === materialId) ?? null;
   if (!material) notFound();
 
-  const prev = currentIndex > 0 ? list[currentIndex - 1] : null;
-  const next = currentIndex < list.length - 1 ? list[currentIndex + 1] : null;
+  const exerciseList = exercises ?? [];
+  const { quizzes, posttest } = quizData;
 
-  // Simulations that belong to this material, looked up by the id written in the marker.
+  const sequence = buildSequence(list, exerciseList, quizzes);
+  const seqIndex = sequence.findIndex((s) => s.type === "material" && s.id === material.id);
+
+  const navByKey = new Map<string, NavItem>();
+  for (const m of list) {
+    navByKey.set(itemKey("material", m.id), {
+      label: "Materi",
+      title: m.title,
+      href: `/materi/${rank}/${m.id}`,
+    });
+  }
+  for (const ex of exerciseList) {
+    navByKey.set(itemKey("exercise", ex.id), {
+      label: "Latihan",
+      title: ex.title,
+      href: `/materi/${rank}/exercise/${ex.slug}`,
+    });
+  }
+  for (const q of quizzes) {
+    navByKey.set(itemKey("quiz", q.id), {
+      label: "Kuis",
+      title: q.title,
+      href: `/materi/${rank}/kuis/${q.id}`,
+    });
+  }
+
+  const prevSeq = seqIndex > 0 ? sequence[seqIndex - 1] : null;
+  const nextSeq = seqIndex >= 0 && seqIndex < sequence.length - 1 ? sequence[seqIndex + 1] : null;
+
+  const prev = prevSeq ? navByKey.get(itemKey(prevSeq.type, prevSeq.id)) ?? null : null;
+  let next: NavItem | null = null;
+  if (nextSeq) {
+    next = navByKey.get(itemKey(nextSeq.type, nextSeq.id)) ?? null;
+  } else if (posttest) {
+    next = { label: "Post-test", title: posttest.title, href: `/materi/${rank}/kuis/${posttest.id}` };
+  }
+
   const { data: simRows } = await supabase
     .from("simulations")
     .select("id, template, config")
@@ -122,44 +169,45 @@ export default async function MaterialDetailPage({
     data: { user },
   } = await supabase.auth.getUser();
 
+  const key = itemKey("material", material.id);
+  const lastSeq = sequence[sequence.length - 1];
+  const isLastInCategory = !!lastSeq && itemKey(lastSeq.type, lastSeq.id) === key;
+
   let alreadyCompleted = false;
   let nextLocked = false;
-  let isLastInCategory = !next;
 
   if (user) {
-    const state = await getCategorySequenceState(supabase, user.id, category.id);
-    const key = itemKey("material", material.id);
+    const state: CategorySequenceState = await getCategorySequenceState(
+      supabase,
+      user.id,
+      category.id
+    );
 
     if (!state.unlockedKeys.has(key)) {
-      redirect(`/materi/${category.code}`);
+      redirect(`/materi/${rank}`);
     }
 
     alreadyCompleted = state.completedKeys.has(key);
-    nextLocked = next
-      ? !state.unlockedKeys.has(itemKey("material", next.id))
-      : false;
 
-    // "Materi terakhir" = item terakhir di urutan gabungan materi + exercise,
-    // bukan sekadar materi terakhir (bisa saja masih ada exercise sesudahnya).
-    const last = state.sequence[state.sequence.length - 1];
-    isLastInCategory = !!last && itemKey(last.type, last.id) === key;
+    if (nextSeq) {
+      nextLocked = !state.unlockedKeys.has(itemKey(nextSeq.type, nextSeq.id));
+    } else if (posttest) {
+      nextLocked = !state.posttest.unlocked;
+    }
   }
 
   return (
     <main className="min-h-screen bg-[#0D1117] text-[#E6EDF3]">
       <div className="mx-auto max-w-3xl px-6 py-16">
         <Link
-          href={`/materi/${category.code}`}
+          href={`/materi/${rank}`}
           className="mb-8 inline-flex items-center gap-1.5 font-mono text-xs uppercase tracking-wider text-[#8B949E] hover:text-[#F0883E]"
         >
           ← {category.name}
         </Link>
 
         <header className="mb-8 border-b border-[#21262D] pb-6">
-          <span className="rounded-full border border-[#21262D] px-2 py-0.5 text-[11px] uppercase tracking-wide text-[#8B949E]">
-            {DIFFICULTY_LABEL[material.difficulty_level] ?? "Dasar"}
-          </span>
-          <h1 className="mt-3 text-3xl font-semibold tracking-tight">{material.title}</h1>
+          <h1 className="text-3xl font-semibold tracking-tight">{material.title}</h1>
         </header>
 
         <article>
@@ -171,10 +219,10 @@ export default async function MaterialDetailPage({
         <div className="mt-10 flex items-center justify-between gap-4 border-t border-[#21262D] pt-6">
           {prev ? (
             <Link
-              href={`/materi/${category.code}/${prev.id}`}
+              href={prev.href}
               className="max-w-[30%] truncate font-mono text-xs text-[#8B949E] hover:text-[#F0883E]"
             >
-              ← {prev.title}
+              ← {prev.label}: {prev.title}
             </Link>
           ) : (
             <span />
@@ -183,7 +231,7 @@ export default async function MaterialDetailPage({
           <MarkCompleteButton
             materialId={material.id}
             categoryId={category.id}
-            categoryCode={category.code}
+            categoryCode={rank}
             initialCompleted={alreadyCompleted}
             isLastMaterial={isLastInCategory}
           />
@@ -192,16 +240,17 @@ export default async function MaterialDetailPage({
             nextLocked ? (
               <span
                 aria-disabled="true"
+                title="Selesaikan item ini terlebih dahulu untuk membuka berikutnya."
                 className="max-w-[30%] cursor-not-allowed truncate text-right font-mono text-xs text-[#8B949E] opacity-50"
               >
-                 {next.title}
+                {next.label}: {next.title}
               </span>
             ) : (
               <Link
-                href={`/materi/${category.code}/${next.id}`}
+                href={next.href}
                 className="max-w-[30%] truncate text-right font-mono text-xs text-[#8B949E] hover:text-[#F0883E]"
               >
-                {next.title} →
+                {next.label}: {next.title} →
               </Link>
             )
           ) : (
