@@ -2,7 +2,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { attemptFileUpload } from "./file-upload-attempts";
+import { submitAttempt, type AttemptResult } from "@/../utils/Quiz/attempts";
 import type {
   FileUploadFailureReason,
   UnrestrictedFileUploadCriteria,
@@ -52,7 +52,7 @@ export default function FileUploadSimulator({
 }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [selectedFilename, setSelectedFilename] = useState<string | null>(null);
-  const [lastResult, setLastResult] = useState<Awaited<ReturnType<typeof attemptFileUpload>> | null>(
+  const [lastResult, setLastResult] = useState<AttemptResult<"unrestricted_file_upload_simulation"> | null>(
     null
   );
   const [visited, setVisited] = useState(false);
@@ -76,7 +76,7 @@ export default function FileUploadSimulator({
     setIsPending(true);
     setVisited(false);
     try {
-      const result = await attemptFileUpload(categoryId, exerciseId, criteria, selectedFilename);
+      const result = await submitAttempt<"unrestricted_file_upload_simulation">(categoryId, exerciseId, selectedFilename);
       setLastResult(result);
       if (result.counters) {
         onCountersUpdate(result.counters);

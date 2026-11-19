@@ -12,9 +12,8 @@ import ReconsiderPrompt from "@/../utils/Quiz/ReconsiderPrompt";
 import LogInjectionSimulator from "./A09/log-injection-simulator";
 import FileUploadSimulator from "./A06/file-upload-simulator";
 import SessionFixationLoginSimulator from "./A07/session-fixation-login-simulator";
-import CertificateAwardedModal, {
-  type AwardedCertification,
-} from "@/app/components/Materi/CertificateAwardedModal";
+import CertificateAwardedModal from "@/app/components/Materi/CertificateAwardedModal";
+import type { AwardedCertification } from "@/../utils/certifications";
 import type { ProgressCounters } from "../Quiz/exercise-progress";
 import type { ExerciseCriteria } from "@/../utils/Quiz/types";
 import FailOpenSimulator from "./A10/fail-open-simulator";

@@ -2,7 +2,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { attemptSessionFixationLogin } from "./session-fixation-login-attempts";
+import { submitAttempt, type AttemptResult } from "@/../utils/Quiz/attempts";
 import type {
   CookieEntry,
   SessionFixationLoginCriteria,
@@ -119,9 +119,7 @@ export default function SessionFixationLoginSimulator({
   const [victimLoggedIn, setVictimLoggedIn] = useState(false);
   const [finalCookie, setFinalCookie] = useState<CookieEntry | null>(null);
 
-  const [lastResult, setLastResult] = useState<Awaited<
-    ReturnType<typeof attemptSessionFixationLogin>
-  > | null>(null);
+  const [lastResult, setLastResult] = useState<AttemptResult<"session_fixation_login"> | null>(null);
   const [isPending, setIsPending] = useState(false);
 
   // Nilai yang "ditanamkan" ke jar korban dibaca dari link yang peserta
@@ -160,7 +158,7 @@ export default function SessionFixationLoginSimulator({
     if (!capturedCookie || !finalCookie) return;
     setIsPending(true);
     try {
-      const result = await attemptSessionFixationLogin(categoryId, exerciseId, criteria, {
+      const result = await submitAttempt<"session_fixation_login">(categoryId, exerciseId, {
         capturedCookieName: capturedCookie.name,
         capturedCookieValue: capturedCookie.value,
         plantedLinkInput,

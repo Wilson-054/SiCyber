@@ -77,7 +77,23 @@ export default async function SignupPage({
             />
             <p className="mt-1 text-xs text-[#8B949E]">Minimal {MIN_PASSWORD_LENGTH} karakter.</p>
           </div>
-
+<div>
+  <label
+    htmlFor="confirm"
+    className="mb-1.5 block text-xs uppercase tracking-wide text-[#8B949E]"
+  >
+    Konfirmasi Password
+  </label>
+  <input
+    id="confirm"
+    name="confirm"
+    type="password"
+    required
+    minLength={MIN_PASSWORD_LENGTH}
+    autoComplete="new-password"
+    className="w-full rounded-md border border-[#21262D] bg-[#161B22] px-3 py-2 text-sm text-[#E6EDF3] outline-none focus:border-[#F0883E]"
+  />
+</div>
           <button
             type="submit"
             className="w-full rounded-md bg-[#F0883E] px-4 py-2.5 text-sm font-medium text-[#0D1117] transition-colors hover:bg-[#F0883E]/90"

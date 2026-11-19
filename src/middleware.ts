@@ -6,9 +6,12 @@ const PUBLIC_PATHS = ['/login', '/signup', '/forgot-password', '/reset-password'
 
 const NEW_PASSWORD_PATH = '/new-password'
 const ONBOARDED_COOKIE = 'onboarded'
-
+//Cek path publik
 function isPublicPath(pathname: string) {
   return PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))
+  //some mengecek apakah salah satu dari public path it valid
+  //pathname === p artinya pathnya persis sama, contohnya /login
+  //pathname.startsWith p artinya path yang ada berada di bahwanya seperti /login/tes
 }
 
 export async function middleware(request: NextRequest) {
@@ -24,7 +27,7 @@ export async function middleware(request: NextRequest) {
       return NextResponse.redirect(url)
     }
     url.pathname = '/login'
-    url.searchParams.set('redirectTo', pathname)
+    url.search = ''
     return NextResponse.redirect(url)
   }
 
@@ -41,10 +44,10 @@ export async function middleware(request: NextRequest) {
     url.pathname = '/materi'
     return NextResponse.redirect(url)
   }
-
+  //Onboarding ga redirect tanpa henti
   if (pathname === '/onboarding') return supabaseResponse
 
-  // Fast path: onboarding already verified for this user, skip the DB call
+  // User yang sudah onboarding ga perlu onboarding lagi
   if (request.cookies.get(ONBOARDED_COOKIE)?.value === user.id) {
     return supabaseResponse
   }

@@ -2,7 +2,7 @@
 
 import { createClient } from "@/../utils/supabase/server";
 import { revalidatePath } from "next/cache";
-import type { AwardedCertification } from "@/app/components/Materi/CertificateAwardedModal";
+import type { AwardedCertification } from "@/../utils/certifications";
 import {
   assertItemUnlocked,
   getCategorySequenceState,

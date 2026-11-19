@@ -2,7 +2,7 @@
 "use client";
 
 import { useState } from "react";
-import { attemptLogInjection } from "./log-injection-attempts";
+import { submitAttempt, type AttemptResult } from "@/../utils/Quiz/attempts";
 import type {
   LogInjectionCriteria,
   LogInjectionFailureReason,
@@ -40,7 +40,7 @@ export default function LogInjectionSimulator({
   onReconsiderPrompt: () => void;
 }) {
   const [username, setUsername] = useState("");
-  const [lastResult, setLastResult] = useState<Awaited<ReturnType<typeof attemptLogInjection>> | null>(
+  const [lastResult, setLastResult] = useState<AttemptResult<"log_injection_forge_entry"> | null>(
     null
   );
   const [isPending, setIsPending] = useState(false);
@@ -48,7 +48,7 @@ export default function LogInjectionSimulator({
   const submit = async () => {
     setIsPending(true);
     try {
-      const result = await attemptLogInjection(categoryId, exerciseId, criteria, username);
+      const result = await submitAttempt<"log_injection_forge_entry">(categoryId, exerciseId, username);
       setLastResult(result);
       if (result.counters) {
         onCountersUpdate(result.counters);

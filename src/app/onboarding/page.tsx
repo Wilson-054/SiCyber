@@ -35,7 +35,6 @@ export default function OnboardingQuiz() {
   const [questions, setQuestions] = useState<QuizQuestion[]>([])
   const [categories, setCategories] = useState<Category[]>([])
 
-  // category_id -> quizzes.id (kuis minat milik kategori tersebut)
   const [quizIdByCategory, setQuizIdByCategory] = useState<
     Map<string, string>
   >(new Map())

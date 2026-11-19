@@ -2,7 +2,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { attemptXxeLocalFileRead } from "./xxe-attmpts";
+import { submitAttempt, type AttemptResult } from "@/../utils/Quiz/attempts";
 import type { XxeFailureReason, XxeLocalFileReadCriteria } from "./xxe-evaluator";
 import type { ProgressCounters } from "@/../utils/Quiz/exercise-progress";
 
@@ -44,14 +44,14 @@ export default function XxeSimulator({
   onReconsiderPrompt: () => void;
 }) {
   const [xmlInput, setXmlInput] = useState(criteria.default_xml ?? "");
-  const [lastResult, setLastResult] = useState<Awaited<ReturnType<typeof attemptXxeLocalFileRead>> | null>(
+  const [lastResult, setLastResult] = useState<AttemptResult<"xxe_local_file_read"> | null>(
     null
   );
   const [isPending, startTransition] = useTransition();
 
   const submit = () => {
     startTransition(async () => {
-      const result = await attemptXxeLocalFileRead(categoryId, exerciseId, criteria, xmlInput);
+      const result = await submitAttempt<"xxe_local_file_read">(categoryId, exerciseId, xmlInput);
       setLastResult(result);
       if (result.counters) {
         onCountersUpdate(result.counters);

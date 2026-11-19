@@ -2,7 +2,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { attemptCsrfTransfer } from "./CRSF-transter-attempts";
+import { submitAttempt, type AttemptResult } from "@/../utils/Quiz/attempts";
 import type { CsrfTransferCriteria, CsrfTransferFailureReason } from "./CRSF-transfer-evaluator";
 import type { ProgressCounters } from "@/../utils/Quiz/exercise-progress";
 
@@ -53,12 +53,12 @@ export default function CsrfTransferSimulator({
   onReconsiderPrompt: () => void;
 }) {
   const [payload, setPayload] = useState(() => buildStarterPayload(criteria));
-  const [lastResult, setLastResult] = useState<Awaited<ReturnType<typeof attemptCsrfTransfer>> | null>(null);
+  const [lastResult, setLastResult] = useState<AttemptResult<"csrf_fund_transfer"> | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const submit = () => {
     startTransition(async () => {
-      const result = await attemptCsrfTransfer(categoryId, exerciseId, criteria, payload);
+      const result = await submitAttempt<"csrf_fund_transfer">(categoryId, exerciseId, payload);
       setLastResult(result);
       if (result.counters) {
         onCountersUpdate(result.counters);

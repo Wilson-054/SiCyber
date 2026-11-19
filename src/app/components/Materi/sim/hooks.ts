@@ -1,79 +1,31 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState, type RefObject } from "react";
 
-export function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
-}
+// True begitu elemen pertama kali terlihat di layar, dan tetap true sesudahnya.
+// Dipakai agar animasi pertama baru mulai saat pelajar menggulir simulasi ke layar.
+// threshold 0 + margin bawah: aman untuk panel yang lebih tinggi dari layar,
+// yang tidak akan pernah mencapai ambang rasio seperti 0,5.
+export function useSeenOnce(ref: RefObject<HTMLElement | null>): [boolean, (seen: boolean) => void] {
+  const [seen, setSeen] = useState(false);
 
-// True setelah `token` sempat digambar di keadaan awal dan boleh dianimasikan.
-// Token baru berarti "mulai dari awal": nilainya false lagi pada render pertama itu,
-// jadi elemen ber-key dipasang ulang di posisi awal alih-alih mundur.
-export function useArrived(token: string, enabled: boolean) {
-  const [done, setDone] = useState("");
   useEffect(() => {
-    if (!enabled) return;
-    let r2 = 0;
-    const r1 = requestAnimationFrame(() => {
-      r2 = requestAnimationFrame(() => setDone(token));
-    });
-    return () => {
-      cancelAnimationFrame(r1);
-      cancelAnimationFrame(r2);
-    };
-  }, [enabled, token]);
-  return enabled && done === token;
-}
-
-// Menghitung 0..max, satu langkah tiap `ms`, begitu `run` true. Mulai ulang saat token baru.
-// Dengan reduced motion langsung loncat ke keadaan akhir.
-export function useTicker(token: string, run: boolean, ms: number, max: number) {
-  const [st, setSt] = useState({ token: "", n: 0 });
-  useEffect(() => {
-    if (!run) return;
-    if (prefersReducedMotion()) {
-      setSt({ token, n: max });
-      return;
+    const el = ref.current;
+    if (!el || seen) return;
+    if (typeof IntersectionObserver === "undefined") {
+      const id = requestAnimationFrame(() => setSeen(true));
+      return () => cancelAnimationFrame(id);
     }
-    let n = 0;
-    setSt({ token, n: 0 });
-    const id = setInterval(() => {
-      n += 1;
-      setSt({ token, n });
-      if (n >= max) clearInterval(id);
-    }, ms);
-    return () => clearInterval(id);
-  }, [token, run, ms, max]);
-  return st.token === token ? st.n : 0;
-}
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setSeen(true);
+          io.disconnect();
+        }
+      },
+      { threshold: 0, rootMargin: "0px 0px -15% 0px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [ref, seen]);
 
-// Hitung naik dari nilai yang sedang tampil ke `to`. Saat `to` berubah di tengah jalan,
-// animasi lanjut dari angka yang sedang terlihat (tidak lagi balik ke `from`).
-export function useCountUp(from: number, to: number, run: boolean, ms = 1000) {
-  const [v, setV] = useState(from);
-  const cur = useRef(from);
-  useEffect(() => {
-    if (!run || from === to || prefersReducedMotion()) {
-      const end = run ? to : from;
-      cur.current = end;
-      setV(end);
-      return;
-    }
-    const start = cur.current;
-    let raf = 0;
-    const t0 = performance.now();
-    const tick = (t: number) => {
-      const p = Math.min(1, (t - t0) / ms);
-      const e = 1 - Math.pow(1 - p, 3);
-      const next = Math.round(start + (to - start) * e);
-      cur.current = next;
-      setV(next);
-      if (p < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [from, to, run, ms]);
-  return v;
+  return [seen, setSeen];
 }

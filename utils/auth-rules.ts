@@ -4,8 +4,6 @@
 
 export const MIN_PASSWORD_LENGTH = 8;
 
-// ---- Input ---------------------------------------------------------------
-
 export function normalizeEmail(raw: FormDataEntryValue | null): string {
   return String(raw ?? "").trim().toLowerCase();
 }
@@ -13,18 +11,30 @@ export function normalizeEmail(raw: FormDataEntryValue | null): string {
 export function isPlausibleEmail(email: string): boolean {
   return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
+export const USERNAME_MIN_LENGTH = 3;
+export const USERNAME_MAX_LENGTH = 50;
 
-/** Kode OTP sering disalin dengan spasi ("123 456"); buang semua whitespace. */
-export function normalizeCode(raw: FormDataEntryValue | null): string {
-  return String(raw ?? "").replace(/\s+/g, "");
+// Huruf, tanda diakritik, dan angka dari bahasa apa pun, ditambah spasi dan . , ' ’ -
+// Karakter kontrol, zero-width, dan emoji otomatis ditolak karena tidak ada di daftar ini.
+// Dibuat lewat new RegExp supaya tidak bergantung pada target kompilasi TypeScript (ES2017).
+const USERNAME_PATTERN = new RegExp("^[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N} .,'’-]*$", "u");
+
+export function normalizeUsername(raw: string): string {
+  return raw.normalize("NFC").trim().replace(/\s+/g, " ");
 }
 
-/** Panjang kode di Supabase bisa diatur 6-10 digit, jadi terima rentang itu. */
-export function isPlausibleCode(code: string): boolean {
-  return /^\d{6,10}$/.test(code);
+// Menerima nama yang SUDAH dinormalisasi. Mengembalikan pesan error, atau null jika valid.
+export function validateUsername(name: string): string | null {
+  const length = Array.from(name).length; // hitung karakter, bukan unit UTF-16
+  if (length < USERNAME_MIN_LENGTH || length > USERNAME_MAX_LENGTH) {
+    return `Nama harus ${USERNAME_MIN_LENGTH}-${USERNAME_MAX_LENGTH} karakter.`;
+  }
+  if (!USERNAME_PATTERN.test(name)) {
+    return "Nama hanya boleh berisi huruf, angka, spasi, dan tanda . , ' -";
+  }
+  return null;
 }
 
-// ---- Password ------------------------------------------------------------
 
 export function validatePasswordLength(password: string): string | null {
   if (password.length < MIN_PASSWORD_LENGTH) {
@@ -75,4 +85,12 @@ export function isResetCookieValid(
   if (now >= expiresAt) return false;
   if (expiresAt - now > PW_RESET_WINDOW_SECONDS * 1000 + 5000) return false;
   return true;
+}
+
+export function normalizeCode(raw: FormDataEntryValue | null): string {
+  return String(raw ?? "").replace(/\s+/g, "");
+}
+
+export function isPlausibleCode(code: string): boolean {
+  return /^\d{6,10}$/.test(code);
 }

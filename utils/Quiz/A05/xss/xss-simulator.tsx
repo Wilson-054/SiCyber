@@ -2,7 +2,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { attemptStoredXssInjection } from "@/../utils/Quiz/A05/xss/xss-attempts";
+import { submitAttempt, type AttemptResult } from "@/../utils/Quiz/attempts";
 import type {
   StoredXssCriteria,
   StoredXssFailureReason,
@@ -40,12 +40,12 @@ export default function StoredXssSimulator({
   onReconsiderPrompt: () => void;
 }) {
   const [comment, setComment] = useState("");
-  const [lastResult, setLastResult] = useState<Awaited<ReturnType<typeof attemptStoredXssInjection>> | null>(null);
+  const [lastResult, setLastResult] = useState<AttemptResult<"stored_xss_comment_injection"> | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const submit = () => {
     startTransition(async () => {
-      const result = await attemptStoredXssInjection(categoryId, exerciseId, criteria, comment);
+      const result = await submitAttempt<"stored_xss_comment_injection">(categoryId, exerciseId, comment);
       setLastResult(result);
       if (result.counters) {
         onCountersUpdate(result.counters);

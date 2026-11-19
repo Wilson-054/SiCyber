@@ -1,4 +1,3 @@
-
 "use server";
 
 import { revalidatePath } from "next/cache";
@@ -14,42 +13,46 @@ import {
   makeResetCookieValue,
   normalizeCode,
   normalizeEmail,
+  normalizeUsername,
   validateNewPassword,
   validatePasswordLength,
+  validateUsername,
 } from "@/../utils/auth-rules";
 
 const GENERIC_CODE_ERROR =
   "Kode salah atau sudah kedaluwarsa. Periksa kembali atau minta kode baru.";
-
 function failTo(path: string, message: string): never {
   const sep = path.includes("?") ? "&" : "?";
   redirect(`${path}${sep}error=${encodeURIComponent(message)}`);
 }
-
 export async function signup(formData: FormData) {
   const supabase = await createClient();
 
-  const email = String(formData.get("email") ?? "");
+  const email = normalizeEmail(formData.get("email"));
   const password = String(formData.get("password") ?? "");
-  const username = String(formData.get("username") ?? "");
+  const confirm = String(formData.get("confirm") ?? "");
+  const username = normalizeUsername(String(formData.get("username") ?? ""));
 
   if (!email || !password) {
-    redirect("/signup?error=Email dan password wajib diisi");
+    failTo("/signup", "Email dan password wajib diisi");
   }
-  const passwordProblem = validatePasswordLength(password);
+  const passwordProblem = validateNewPassword(password, confirm);
   if (passwordProblem) {
     failTo("/signup", passwordProblem);
   }
+  const usernameProblem = validateUsername(username);
+  if (usernameProblem) {
+    failTo("/signup", usernameProblem);
+  }
+
   const { error } = await supabase.auth.signUp({
     email,
     password,
-    options: {
-      data: { username }, 
-    },
+    options: { data: { username } },
   });
 
   if (error) {
-    redirect(`/signup?error=${encodeURIComponent(error.message)}`);
+    failTo("/signup", error.message);
   }
 
   revalidatePath("/", "layout");
@@ -65,7 +68,7 @@ export async function login(formData: FormData) {
   const { error } = await supabase.auth.signInWithPassword({ email, password });
 
   if (error) {
-    redirect(`/login?error=${encodeURIComponent(error.message)}`);
+    failTo("/login", error.message);
   }
 
   revalidatePath("/", "layout");

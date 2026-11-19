@@ -2,7 +2,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { attemptSsrfUrlImport } from "./ssrf-url-import-attempts";
+import { submitAttempt, type AttemptResult } from "@/../utils/Quiz/attempts";
 import type { SsrfUrlImportCriteria, SsrfUrlImportFailureReason } from "./ssrf-url-import-evaluator";
 import type { ProgressCounters } from "@/../utils/Quiz/exercise-progress";
 
@@ -35,12 +35,12 @@ export default function SsrfUrlImportSimulator({
   onReconsiderPrompt: () => void;
 }) {
   const [urlInput, setUrlInput] = useState("");
-  const [lastResult, setLastResult] = useState<Awaited<ReturnType<typeof attemptSsrfUrlImport>> | null>(null);
+  const [lastResult, setLastResult] = useState<AttemptResult<"ssrf_url_import_simulation"> | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const submit = () => {
     startTransition(async () => {
-      const result = await attemptSsrfUrlImport(categoryId, exerciseId, criteria, urlInput);
+      const result = await submitAttempt<"ssrf_url_import_simulation">(categoryId, exerciseId, urlInput);
       setLastResult(result);
       if (result.counters) {
         onCountersUpdate(result.counters);

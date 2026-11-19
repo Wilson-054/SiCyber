@@ -1,43 +1,33 @@
 "use client";
 
-import SimulationShell, { type SimCtx } from "../SimulationShell";
-import { useTicker } from "../hooks";
-import { GREEN, RED } from "../theme";
+import SimulationShell, { VizFrame, type SimCtx } from "../SimulationShell";
+import { GREEN, RED, alpha, stagger } from "../theme";
 import type { BaseResult, BasePayload, Rule, Tag, TourStep } from "../types";
-
-/* ------------------------------------------------------------------ */
-/* Template "boundary": data melintasi batas, penjaga di gerbang       */
-/* menahan atau meloloskannya.                                         */
-/* ------------------------------------------------------------------ */
+import { DangerBadge } from "../../../../ui";
 
 type VizKind = "zones" | "dump" | "filename" | "route" | "steps";
-// Penjaga adalah sesuatu yang bisa dipasang desain di batas.
 type Guard = { id: string; label: string };
-// Data yang melintasi batas: apa yang dibawa, mendarat di mana, mengubah apa.
 type Zone = {
   chip: { label: string; value: string };
-  field: string; // isi zona tepercaya yang bisa berubah
+  field: string;
   before?: string;
-  landed: string; // jadi apa isinya saat data lolos
+  landed: string;
   fromLabel?: string;
   toLabel?: string;
 };
 type FileSeg = { t: string; k: "base" | "decoy" | "real" | "junk" };
-// Data yang salah alamat ketika skrip atau pemetaan yang dimuat bersifat jahat.
 type Route = {
-  from: string; // pengirim
-  via: string; // hal yang bisa membelokkan (skrip, pemetaan subdomain)
-  data: string; // yang dikirim
-  app: string; // tujuan seharusnya
-  evil: string; // tujuan setelah dibelokkan
-  change: string; // apa yang diubah bagian jahat itu
+  from: string;
+  via: string;
+  data: string;
+  app: string;
+  evil: string;
+  change: string;
 };
-// Data mentah yang diserahkan sebelum diproses, dengan satu keterangan per hasil.
 type Blob = { label: string; text: string; bad?: string; good?: string };
-// Skenario (kuncinya tetap `payloads` supaya seed lama tetap cocok).
 type Payload = BasePayload & {
   viz?: VizKind;
-  guard?: string; // penjaga yang seharusnya menahan skenario ini
+  guard?: string;
   zone?: Zone;
   file?: { name: string; segs: FileSeg[] };
   route?: Route;
@@ -46,7 +36,6 @@ type Payload = BasePayload & {
 type Step = { title: string; text: string; tone: "bad" | "ok" | "stop" | "skip" };
 type DumpRow = { user: string; stored: string; read: string };
 type Result = BaseResult & {
-  // Penjaga mana yang menahannya. Kosong berarti data lolos gerbang.
   stoppedBy?: string;
   steps?: Step[];
   dump?: { mode: "plain" | "decode" | "match" | "opaque"; rows: DumpRow[]; note: string };
@@ -57,7 +46,7 @@ type Variant = {
   label: string;
   code: string;
   explanation: string;
-  guards: string[]; // id penjaga yang dimiliki implementasi ini
+  guards: string[];
   results: Record<string, Result | undefined>;
 };
 
@@ -92,98 +81,79 @@ export type BoundaryConfig = {
   labels?: Labels;
 };
 
-/* ------------------------------------------------------------------ */
-/* Panel 1: penjaga di batas                                           */
-/* ------------------------------------------------------------------ */
-
 type PanelProps = {
   variant: Variant;
   guards: Guard[];
   payload: Payload;
   result: Result | undefined;
-  token: string;
-  run: boolean;
+  animKey: string;
   L: Required<Labels>;
 };
 
-function GuardPanel({ variant, guards, payload, result, token, run, L }: PanelProps) {
+function GuardPanel({ variant, guards, payload, result, animKey, L }: PanelProps) {
   const bad = result ? result.outcome !== "neutralized" : false;
   return (
-    <div className="flex h-full flex-col rounded-lg border border-[#21262D] bg-[#161B22]">
-      <div className="flex flex-wrap items-center gap-2 border-b border-[#21262D] px-4 py-2.5 text-xs text-[#8B949E]">
-        <span className="font-medium text-[#E6EDF3]">{L.guardTitle}</span>
-        <span className="rounded bg-[#F85149]/15 px-1.5 py-0.5 font-mono text-[#F85149]">
-          {payload.id.toUpperCase()}
-        </span>
+    <div className="flex h-full flex-col rounded-lg border border-line bg-surface">
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5 text-xs text-muted">
+        <span className="font-medium text-fg">{L.guardTitle}</span>
+        <DangerBadge>{payload.id.toUpperCase()}</DangerBadge>
         <span>{L.guardHint}</span>
       </div>
 
-      <div key={token} className="flex flex-1 flex-col justify-center gap-2 p-4">
+      <div key={animKey} className="flex flex-1 flex-col justify-center gap-2 p-4">
         {guards.map((g, i) => {
           const has = variant.guards.includes(g.id);
           const stops = result?.stoppedBy === g.id;
           const missing = bad && !has && payload.guard === g.id;
-          let border = "#21262D";
-          let bg = "#0D1117";
+          let border = "var(--color-line)";
+          let bg = "var(--color-bg)";
           if (stops) {
-            border = "#3FB95099";
-            bg = "#3FB95018";
+            border = alpha(GREEN, 60);
+            bg = alpha(GREEN, 9);
           } else if (missing) {
-            border = "#F8514999";
-            bg = "#F8514912";
+            border = alpha(RED, 60);
+            bg = alpha(RED, 7);
           }
           return (
             <div
               key={g.id}
-              className="flex items-start gap-3 rounded-md border px-3 py-2.5 transition-all duration-500 motion-reduce:transition-none"
-              style={{
-                borderColor: run ? border : "#21262D",
-                backgroundColor: run ? bg : "#0D1117",
-                opacity: run ? 1 : 0,
-                transform: run ? "none" : "translateY(6px)",
-                transitionDelay: run ? `${i * 120}ms` : "0ms",
-              }}
+              className="fx-in flex items-start gap-3 rounded-md border px-3 py-2.5"
+              style={{ borderColor: border, backgroundColor: bg, ...stagger(i) }}
             >
               <span
-                className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-[#0D1117]"
-                style={{ backgroundColor: has ? GREEN : "#484F58" }}
+                className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-bg"
+                style={{ backgroundColor: has ? GREEN : "var(--color-line-strong)" }}
                 aria-hidden="true"
               >
                 {has ? "✓" : "–"}
               </span>
               <div className="min-w-0 flex-1">
-                <p className="text-sm" style={{ color: has ? "#E6EDF3" : "#8B949E" }}>
-                  {g.label}
-                </p>
-                {stops && <p className="mt-0.5 text-xs text-[#3FB950]">{L.stopsThis}</p>}
-                {missing && <p className="mt-0.5 text-xs text-[#FF7B72]">{L.shouldStop}</p>}
+                <p className={`text-sm ${has ? "text-fg" : "text-muted"}`}>{g.label}</p>
+                {stops && <p className="mt-0.5 text-xs text-ok">{L.stopsThis}</p>}
+                {missing && <p className="mt-0.5 text-xs text-danger-soft">{L.shouldStop}</p>}
               </div>
-              <span className="shrink-0 text-xs" style={{ color: has ? GREEN : "#8B949E" }}>
+              <span className={`shrink-0 text-xs ${has ? "text-ok" : "text-muted"}`}>
                 {has ? L.present : L.absent}
               </span>
             </div>
           );
         })}
-        <p className="pt-1 text-[11px] leading-relaxed text-[#8B949E]">{L.disclaimer}</p>
+        <p className="pt-1 text-[11px] leading-relaxed text-muted">{L.disclaimer}</p>
       </div>
     </div>
   );
 }
 
-/* ------------------------------------------------------------------ */
-/* Panel 2: satu animasi per skenario                                  */
-/* ------------------------------------------------------------------ */
-
 const CAPTION = "text-sm leading-relaxed";
-const SMALL = "text-xs text-[#8B949E]";
+const SMALL = "text-xs text-muted";
 
-/* ---- zones: data melintasi tembok, gerbang menahan atau tidak ---- */
+/* Semua visualisasi di bawah menampilkan keadaan akhir. Bagian-bagiannya muncul berurutan
+   lewat .fx-in + stagger(); tidak ada timer atau state animasi. */
 
-function ZonesViz({ payload, result, guards, token, run }: PanelProps) {
+function ZonesViz({ payload, result, guards }: PanelProps) {
   const z = payload.zone;
-  const n = useTicker(token, run, 900, 3);
   if (!z || !result) {
-    return <p className="text-sm text-[#8B949E]">Skenario ini tidak punya animasi zona.</p>;
+    return <p className="text-sm text-muted">Skenario ini tidak punya animasi zona.</p>;
   }
   const bad = result.outcome !== "neutralized";
   const stopper = guards.find((g) => g.id === result.stoppedBy);
@@ -194,84 +164,56 @@ function ZonesViz({ payload, result, guards, token, run }: PanelProps) {
     : ideal
       ? `${ideal.label} (tidak ada)`
       : "Tidak ada penjaga khusus, kiriman ini memang sah";
-  // Chip tetap di separuh kiri sampai tiba di gerbang, lalu mendarat di separuh
-  // kanan atau kembali. Ia tidak pernah keluar dari separuhnya sendiri, jadi
-  // tidak menutupi teks zona yang lain.
-  const x = n === 0 ? 23 : n === 1 ? 29 : crossed ? 77 : 23;
-  const gateOn = n >= 1;
-  const done = n >= 3;
-  const tone = bad ? "#FF7B72" : GREEN;
-
-  let right = z.before ?? "tidak ada perubahan";
-  let rightColor = "#8B949E";
-  if (done && crossed) {
-    right = z.landed;
-    rightColor = tone;
-  } else if (done) {
-    right = `${z.before ?? "tidak ada perubahan"} (tetap utuh)`;
-    rightColor = GREEN;
-  }
+  const x = crossed ? 77 : 23; // kiriman berakhir di zona tepercaya bila lolos, kembali ke asalnya bila ditahan
+  const tone = bad ? "var(--color-danger-soft)" : GREEN;
+  const before = z.before ?? "tidak ada perubahan";
+  const right = crossed ? z.landed : `${before} (tetap utuh)`;
+  const rightColor = crossed ? tone : GREEN;
 
   return (
     <div className="space-y-3">
       <div className="relative h-60" aria-hidden="true">
-        <div className="absolute bottom-0 left-0 top-0 w-[44%] rounded-md border border-dashed border-[#F85149]/40 bg-[#F85149]/5 p-2">
-          <span className="text-[10px] uppercase tracking-wide text-[#F85149]">
+        <div className="absolute bottom-0 left-0 top-0 w-[44%] rounded-md border border-dashed border-danger/40 bg-danger/5 p-2">
+          <span className="text-[10px] uppercase tracking-wide text-danger">
             {z.fromLabel ?? "Zona tidak tepercaya"}
           </span>
         </div>
-        <div className="absolute bottom-0 right-0 top-0 flex w-[44%] flex-col rounded-md border border-[#3FB950]/40 bg-[#3FB950]/5 p-2">
-          <span className="text-[10px] uppercase tracking-wide text-[#3FB950]">
-            {z.toLabel ?? "Zona tepercaya"}
-          </span>
+        <div className="absolute bottom-0 right-0 top-0 flex w-[44%] flex-col rounded-md border border-ok/40 bg-ok/5 p-2">
+          <span className="text-[10px] uppercase tracking-wide text-ok">{z.toLabel ?? "Zona tepercaya"}</span>
           <div className="mt-auto">
-            <p className="break-words text-[11px] text-[#8B949E]">{z.field}</p>
-            <p
-              className="break-words font-mono text-xs transition-colors duration-500 motion-reduce:transition-none"
-              style={{ color: rightColor }}
-            >
+            <p className="break-words text-[11px] text-muted">{z.field}</p>
+            <p className="fx-in break-words font-mono text-xs" style={{ color: rightColor, ...stagger(3) }}>
               {right}
             </p>
           </div>
         </div>
 
-        {/* tembok dan gerbangnya */}
-        <div className="absolute bottom-0 left-1/2 top-0 w-1.5 -translate-x-1/2 rounded bg-[#30363D]" />
+        <div className="absolute bottom-0 left-1/2 top-0 w-1.5 -translate-x-1/2 rounded bg-line-strong" />
         <div
-          className="absolute left-1/2 top-[30%] h-10 w-3 -translate-x-1/2 -translate-y-1/2 rounded-sm border transition-all duration-500 motion-reduce:transition-none"
+          className="fx-in absolute left-1/2 top-[30%] h-10 w-3 -translate-x-1/2 -translate-y-1/2 rounded-sm border"
           style={{
-            backgroundColor: gateOn && stopper ? GREEN : "#0D1117",
-            borderColor: gateOn ? (stopper ? GREEN : RED) : "#30363D",
-            borderStyle: gateOn && !stopper ? "dashed" : "solid",
+            backgroundColor: stopper ? GREEN : "var(--color-bg)",
+            borderColor: stopper ? GREEN : RED,
+            borderStyle: stopper ? "solid" : "dashed",
+            ...stagger(1),
           }}
         />
 
-        {/* data yang berjalan */}
         <div
-          className="absolute top-[30%] max-w-[38%] -translate-x-1/2 -translate-y-1/2 rounded-md border px-2 py-1.5 transition-[left] duration-700 ease-in-out motion-reduce:transition-none"
-          style={{
-            left: `${x}%`,
-            borderColor: bad ? "#F8514988" : "#3FB95088",
-            backgroundColor: "#161B22",
-          }}
+          className="fx-in absolute top-[30%] max-w-[38%] -translate-x-1/2 -translate-y-1/2 rounded-md border bg-surface px-2 py-1.5"
+          style={{ left: `${x}%`, borderColor: alpha(bad ? RED : GREEN, 53), ...stagger(2) }}
         >
-          <p className="break-words text-[10px] leading-tight text-[#8B949E]">{z.chip.label}</p>
-          <p className="break-words font-mono text-xs" style={{ color: bad ? "#FF7B72" : GREEN }}>
+          <p className="break-words text-[10px] leading-tight text-muted">{z.chip.label}</p>
+          <p className="break-words font-mono text-xs" style={{ color: tone }}>
             {z.chip.value}
           </p>
         </div>
       </div>
 
-      <p
-        className="text-xs transition-colors duration-500 motion-reduce:transition-none"
-        style={{ color: gateOn ? (stopper ? GREEN : "#FF7B72") : "#8B949E" }}
-      >
+      <p className="text-xs" style={{ color: stopper ? GREEN : "var(--color-danger-soft)" }}>
         Gerbang: {gateText}
       </p>
-      <p
-        className={`${CAPTION} transition-opacity duration-500 motion-reduce:transition-none`}
-        style={{ opacity: done ? 1 : 0, color: tone }}
-      >
+      <p className={`${CAPTION} fx-in`} style={{ color: tone, ...stagger(4) }}>
         {stopper
           ? "Gerbang menahannya, jadi isi zona tepercaya tidak berubah."
           : bad
@@ -282,19 +224,15 @@ function ZonesViz({ payload, result, guards, token, run }: PanelProps) {
   );
 }
 
-/* ---- dump: yang dibaca penyerang dari tabel yang bocor ---- */
-
-function DumpViz({ result, token, run }: PanelProps) {
+function DumpViz({ result }: PanelProps) {
   const dump = result?.dump;
-  const rowCount = dump ? dump.rows.length : 0;
-  const n = useTicker(token, run, 600, rowCount + 2);
-  if (!dump) return <p className="text-sm text-[#8B949E]">Skenario ini tidak punya tabel untuk dibaca.</p>;
+  if (!dump) return <p className="text-sm text-muted">Skenario ini tidak punya tabel untuk dibaca.</p>;
 
   const counts = new Map<string, number>();
   for (const r of dump.rows) counts.set(r.stored, (counts.get(r.stored) ?? 0) + 1);
-  const revealed = n > rowCount;
   const readable = dump.mode !== "opaque";
-  const color = readable ? "#FF7B72" : GREEN;
+  const color = readable ? "var(--color-danger-soft)" : GREEN;
+  const tint = readable ? RED : GREEN;
 
   return (
     <div className="space-y-3">
@@ -305,36 +243,29 @@ function DumpViz({ result, token, run }: PanelProps) {
           {dump.mode === "decode" ? "Setelah di-decode" : "Yang dibaca penyerang"}
         </span>
         {dump.rows.map((r, i) => {
-          const shown = i < n;
           const dup = (counts.get(r.stored) ?? 0) > 1 && dump.mode === "match";
           return (
             <div key={i} className="contents">
-              <span
-                className="py-1 text-[#C9D1D9] transition-opacity duration-500 motion-reduce:transition-none"
-                style={{ opacity: shown ? 1 : 0 }}
-              >
+              <span className="fx-in py-1 text-fg-soft" style={stagger(i, 150)}>
                 {r.user}
               </span>
               <span
-                className="min-w-0 break-all rounded border px-2 py-1 transition-all duration-500 motion-reduce:transition-none"
+                className="fx-in min-w-0 break-all rounded border px-2 py-1 text-fg-soft"
                 style={{
-                  opacity: shown ? 1 : 0,
-                  transform: shown ? "none" : "translateY(6px)",
-                  borderColor: dup ? "#F8514988" : "#30363D",
-                  backgroundColor: dup ? "#F8514912" : "#0D1117",
-                  color: "#C9D1D9",
+                  borderColor: dup ? alpha(RED, 53) : "var(--color-line-strong)",
+                  backgroundColor: dup ? alpha(RED, 7) : "var(--color-bg)",
+                  ...stagger(i, 150),
                 }}
               >
                 {r.stored}
               </span>
               <span
-                className="min-w-0 break-all rounded border px-2 py-1 transition-all duration-500 motion-reduce:transition-none"
+                className="fx-in min-w-0 break-all rounded border px-2 py-1"
                 style={{
-                  opacity: revealed ? 1 : 0,
-                  transitionDelay: revealed ? `${i * 150}ms` : "0ms",
-                  borderColor: readable ? "#F8514966" : "#3FB95066",
-                  backgroundColor: readable ? "#F8514918" : "#3FB95018",
+                  borderColor: alpha(tint, 40),
+                  backgroundColor: alpha(tint, 9),
                   color,
+                  ...stagger(i, 150, 300),
                 }}
               >
                 {r.read}
@@ -343,54 +274,40 @@ function DumpViz({ result, token, run }: PanelProps) {
           );
         })}
       </div>
-      <p
-        className={`${CAPTION} transition-opacity duration-500 motion-reduce:transition-none`}
-        style={{ opacity: revealed ? 1 : 0, color }}
-      >
+      <p className={`${CAPTION} fx-in`} style={{ color, ...stagger(dump.rows.length, 150, 300) }}>
         {dump.note}
       </p>
     </div>
   );
 }
 
-/* ---- filename: yang dilihat pengecekan, di mana file mendarat, apa yang jalan ---- */
-
 const SEG_STYLE: Record<FileSeg["k"], string> = {
-  base: "#C9D1D9",
-  decoy: "#F0883E",
-  real: "#FF7B72",
-  junk: "#8B949E",
+  base: "var(--color-fg-soft)",
+  decoy: "var(--color-accent)",
+  real: "var(--color-danger-soft)",
+  junk: "var(--color-muted)",
 };
 const TONE_COLOR: Record<Step["tone"], string> = {
   bad: RED,
   ok: GREEN,
   stop: GREEN,
-  skip: "#484F58",
+  skip: "var(--color-line-strong)",
 };
 
-function StepList({ steps, n }: { steps: Step[]; n: number }) {
+function StepList({ steps }: { steps: Step[] }) {
   return (
-    <div className="border-l-2 border-[#21262D] pl-4">
+    <div className="border-l-2 border-line pl-4">
       {steps.map((s, i) => {
-        const shown = i < n;
-        const c = TONE_COLOR[s.tone];
+        const skip = s.tone === "skip";
         return (
-          <div
-            key={i}
-            className="relative pb-3 transition-all duration-500 last:pb-0 motion-reduce:transition-none"
-            style={{ opacity: shown ? 1 : 0, transform: shown ? "none" : "translateY(6px)" }}
-          >
+          <div key={i} className="fx-in relative pb-3 last:pb-0" style={stagger(i, 250)}>
             <span
-              className="absolute -left-[1.4rem] top-1 h-2.5 w-2.5 rounded-full border-2 border-[#161B22]"
-              style={{ backgroundColor: c }}
+              className="absolute -left-[1.4rem] top-1 h-2.5 w-2.5 rounded-full border-2 border-surface"
+              style={{ backgroundColor: TONE_COLOR[s.tone] }}
               aria-hidden="true"
             />
-            <p className="text-xs font-medium" style={{ color: s.tone === "skip" ? "#8B949E" : "#E6EDF3" }}>
-              {s.title}
-            </p>
-            <p className="text-sm leading-relaxed" style={{ color: s.tone === "skip" ? "#8B949E" : "#C9D1D9" }}>
-              {s.text}
-            </p>
+            <p className={`text-xs font-medium ${skip ? "text-muted" : "text-fg"}`}>{s.title}</p>
+            <p className={`text-sm leading-relaxed ${skip ? "text-muted" : "text-fg-soft"}`}>{s.text}</p>
           </div>
         );
       })}
@@ -398,27 +315,25 @@ function StepList({ steps, n }: { steps: Step[]; n: number }) {
   );
 }
 
-function FilenameViz({ payload, result, token, run }: PanelProps) {
+function FilenameViz({ payload, result }: PanelProps) {
   const steps = result?.steps ?? [];
-  const n = useTicker(token, run, 800, steps.length + 1);
   const file = payload.file;
   if (!file || !result) {
-    return <p className="text-sm text-[#8B949E]">Skenario ini tidak punya nama file untuk dibedah.</p>;
+    return <p className="text-sm text-muted">Skenario ini tidak punya nama file untuk dibedah.</p>;
   }
   const last = steps[steps.length - 1];
-  const lastColor = result.outcome === "neutralized" ? GREEN : "#FF7B72";
+  const lastColor = result.outcome === "neutralized" ? GREEN : "var(--color-danger-soft)";
 
   return (
     <div className="space-y-3">
       <div>
         <p className={`mb-1.5 ${SMALL}`}>Nama file dari penyerang</p>
-        <div className="break-all rounded border border-[#30363D] bg-[#0D1117] px-3 py-2 font-mono text-sm">
+        <div className="break-all rounded border border-line-strong bg-bg px-3 py-2 font-mono text-sm">
           {file.segs.map((s, i) => (
             <span
               key={i}
-              className="transition-colors duration-500 motion-reduce:transition-none"
               style={{
-                color: run ? SEG_STYLE[s.k] : "#C9D1D9",
+                color: SEG_STYLE[s.k],
                 textDecoration: s.k === "decoy" ? "underline" : "none",
                 opacity: s.k === "junk" ? 0.8 : 1,
               }}
@@ -427,19 +342,16 @@ function FilenameViz({ payload, result, token, run }: PanelProps) {
             </span>
           ))}
         </div>
-        <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-[#8B949E]">
+        <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-muted">
           <span style={{ color: SEG_STYLE.decoy }}>oranye: yang dilihat pengecekan</span>
           <span style={{ color: SEG_STYLE.real }}>merah: yang akhirnya dipakai server</span>
         </p>
       </div>
 
-      <StepList steps={steps} n={n} />
+      <StepList steps={steps} />
 
       {last && (
-        <p
-          className={`${CAPTION} transition-opacity duration-500 motion-reduce:transition-none`}
-          style={{ opacity: n > steps.length ? 1 : 0, color: lastColor }}
-        >
+        <p className={`${CAPTION} fx-in`} style={{ color: lastColor, ...stagger(steps.length, 250) }}>
           {result.outcome === "neutralized"
             ? "Tidak ada kode penyerang yang berjalan di server."
             : "Berkas penyerang berjalan sebagai program di server."}
@@ -449,13 +361,10 @@ function FilenameViz({ payload, result, token, run }: PanelProps) {
   );
 }
 
-/* ---- steps: urutan operasi adalah pelajarannya ---- */
-
-function StepsViz({ payload, result, token, run }: PanelProps) {
+function StepsViz({ payload, result }: PanelProps) {
   const steps = result?.steps ?? [];
-  const n = useTicker(token, run, 800, steps.length + 1);
   if (!result || steps.length === 0) {
-    return <p className="text-sm text-[#8B949E]">Skenario ini tidak punya langkah untuk diperlihatkan.</p>;
+    return <p className="text-sm text-muted">Skenario ini tidak punya langkah untuk diperlihatkan.</p>;
   }
   const blob = payload.blob;
   const bad = result.outcome !== "neutralized";
@@ -468,15 +377,15 @@ function StepsViz({ payload, result, token, run }: PanelProps) {
       {blob && (
         <div>
           <p className={`mb-1.5 ${SMALL}`}>{blob.label}</p>
-          <div className="break-all rounded border border-[#30363D] bg-[#0D1117] px-3 py-2 font-mono text-sm text-[#C9D1D9]">
+          <div className="break-all rounded border border-line-strong bg-bg px-3 py-2 font-mono text-sm text-fg-soft">
             {blob.text}
           </div>
         </div>
       )}
-      <StepList steps={steps} n={n} />
+      <StepList steps={steps} />
       <p
-        className={`${CAPTION} transition-opacity duration-500 motion-reduce:transition-none`}
-        style={{ opacity: n > steps.length ? 1 : 0, color: bad ? "#FF7B72" : GREEN }}
+        className={`${CAPTION} fx-in`}
+        style={{ color: bad ? "var(--color-danger-soft)" : GREEN, ...stagger(steps.length, 250) }}
       >
         {caption}
       </p>
@@ -484,40 +393,22 @@ function StepsViz({ payload, result, token, run }: PanelProps) {
   );
 }
 
-/* ---- route: skrip atau pemetaan jahat membelokkan data ke tempat yang salah ---- */
-
-function RouteViz({ payload, result, guards, token, run }: PanelProps) {
+function RouteViz({ payload, result, guards }: PanelProps) {
   const r = payload.route;
-  const n = useTicker(token, run, 900, 3);
   if (!r || !result) {
-    return <p className="text-sm text-[#8B949E]">Skenario ini tidak punya rute untuk digambarkan.</p>;
+    return <p className="text-sm text-muted">Skenario ini tidak punya rute untuk digambarkan.</p>;
   }
   const bad = result.outcome !== "neutralized";
   const stopper = guards.find((g) => g.id === result.stoppedBy);
   const ideal = guards.find((g) => g.id === payload.guard);
-  const done = n >= 3;
-  const tone = bad ? "#FF7B72" : GREEN;
+  const tone = bad ? "var(--color-danger-soft)" : GREEN;
 
-  let viaNote = "";
-  let viaColor = "#8B949E";
-  if (n >= 2 && stopper) {
-    viaNote = `${stopper.label}: perubahan ditolak`;
-    viaColor = GREEN;
-  } else if (n >= 2 && bad) {
-    viaNote = r.change;
-    viaColor = "#FF7B72";
-  } else if (n >= 2) {
-    viaNote = "tidak ada yang berubah";
-    viaColor = GREEN;
-  }
+  const viaNote = stopper ? `${stopper.label}: perubahan ditolak` : bad ? r.change : "tidak ada yang berubah";
+  const viaColor = stopper || !bad ? GREEN : "var(--color-danger-soft)";
 
-  // Semua ditata dalam alur normal, jadi teks panjang hanya membuat kotak lebih
-  // tinggi dan tidak pernah menutupi kotak lain. "Gerakannya" adalah panah yang menyala.
-  const arrow = (on: boolean, color: string) => (
-    <span
-      className="text-lg leading-none transition-colors duration-500 motion-reduce:transition-none"
-      style={{ color: on ? color : "#30363D" }}
-    >
+  // Panah menyala hanya pada jalur yang benar-benar ditempuh.
+  const arrow = (color: string | null) => (
+    <span className="text-lg leading-none" style={{ color: color ?? "var(--color-line-strong)" }}>
       →
     </span>
   );
@@ -525,74 +416,66 @@ function RouteViz({ payload, result, guards, token, run }: PanelProps) {
   return (
     <div className="space-y-3">
       <div
-        className="rounded-md border bg-[#0D1117] px-3 py-2 transition-colors duration-500 motion-reduce:transition-none"
-        style={{ borderColor: n >= 2 && bad ? "#F8514988" : "#30363D" }}
+        className="fx-in rounded-md border bg-bg px-3 py-2"
+        style={{ borderColor: bad ? alpha(RED, 53) : "var(--color-line-strong)" }}
       >
-        <p className="text-[10px] uppercase tracking-wide text-[#8B949E]">Data yang dikirim</p>
-        <p
-          className="break-words font-mono text-sm transition-colors duration-500 motion-reduce:transition-none"
-          style={{ color: n >= 2 ? (bad ? "#FF7B72" : GREEN) : "#C9D1D9" }}
-        >
+        <p className="text-[10px] uppercase tracking-wide text-muted">Data yang dikirim</p>
+        <p className="break-words font-mono text-sm" style={{ color: tone }}>
           {r.data}
         </p>
       </div>
 
       <div
-        className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1.3fr)_auto_minmax(0,1.1fr)] items-stretch gap-x-2"
+        className="fx-in grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1.3fr)_auto_minmax(0,1.1fr)] items-stretch gap-x-2"
+        style={stagger(1)}
         aria-hidden="true"
       >
-        <div className="self-center rounded-md border border-[#30363D] bg-[#0D1117] p-2 text-xs text-[#C9D1D9]">
+        <div className="self-center rounded-md border border-line-strong bg-bg p-2 text-xs text-fg-soft">
           {r.from}
         </div>
-        <div className="flex items-center">{arrow(n >= 1, "#C9D1D9")}</div>
+        <div className="flex items-center">{arrow("var(--color-fg-soft)")}</div>
         <div
-          className="self-center rounded-md border bg-[#0D1117] p-2 text-xs text-[#C9D1D9] transition-colors duration-500 motion-reduce:transition-none"
-          style={{ borderColor: n >= 2 ? (stopper ? GREEN : bad ? RED : GREEN) : "#30363D" }}
+          className="self-center rounded-md border bg-bg p-2 text-xs text-fg-soft"
+          style={{ borderColor: stopper ? GREEN : bad ? RED : GREEN }}
         >
-          <p className="text-[10px] uppercase tracking-wide text-[#8B949E]">Dimuat dari luar</p>
+          <p className="text-[10px] uppercase tracking-wide text-muted">Dimuat dari luar</p>
           <p className="break-words">{r.via}</p>
-          <p
-            className="mt-1 break-words text-[11px] transition-opacity duration-500 motion-reduce:transition-none"
-            style={{ opacity: n >= 2 ? 1 : 0, color: viaColor }}
-          >
-            {viaNote || " "}
+          <p className="mt-1 break-words text-[11px]" style={{ color: viaColor }}>
+            {viaNote}
           </p>
         </div>
         <div className="flex flex-col justify-around">
-          {arrow(n >= 2 && !bad, GREEN)}
-          {arrow(n >= 2 && bad, RED)}
+          {arrow(bad ? null : GREEN)}
+          {arrow(bad ? RED : null)}
         </div>
         <div className="flex flex-col gap-2">
           <div
-            className="rounded-md border border-dashed p-2 text-xs text-[#C9D1D9] transition-colors duration-500 motion-reduce:transition-none"
+            className="rounded-md border border-dashed p-2 text-xs text-fg-soft"
             style={{
-              borderColor: done && !bad ? GREEN : "#3FB95066",
-              backgroundColor: done && !bad ? "#3FB95018" : "#3FB9500D",
+              borderColor: bad ? alpha(GREEN, 40) : GREEN,
+              backgroundColor: alpha(GREEN, bad ? 5 : 9),
             }}
           >
-            <p className="text-[10px] uppercase tracking-wide text-[#3FB950]">Tujuan seharusnya</p>
+            <p className="text-[10px] uppercase tracking-wide text-ok">Tujuan seharusnya</p>
             <p className="break-words">{r.app}</p>
           </div>
           <div
-            className="rounded-md border border-dashed p-2 text-xs text-[#C9D1D9] transition-colors duration-500 motion-reduce:transition-none"
+            className="rounded-md border border-dashed p-2 text-xs text-fg-soft"
             style={{
-              borderColor: done && bad ? RED : "#F8514966",
-              backgroundColor: done && bad ? "#F8514918" : "#F851490D",
+              borderColor: bad ? RED : alpha(RED, 40),
+              backgroundColor: alpha(RED, bad ? 9 : 5),
             }}
           >
-            <p className="text-[10px] uppercase tracking-wide text-[#F85149]">Tujuan penyerang</p>
+            <p className="text-[10px] uppercase tracking-wide text-danger">Tujuan penyerang</p>
             <p className="break-words">{r.evil}</p>
           </div>
         </div>
       </div>
 
       {!stopper && ideal && bad && (
-        <p className="text-xs text-[#FF7B72]">Penjaga yang seharusnya ada: {ideal.label}</p>
+        <p className="text-xs text-danger-soft">Penjaga yang seharusnya ada: {ideal.label}</p>
       )}
-      <p
-        className={`${CAPTION} transition-opacity duration-500 motion-reduce:transition-none`}
-        style={{ opacity: done ? 1 : 0, color: tone }}
-      >
+      <p className={`${CAPTION} fx-in`} style={{ color: tone, ...stagger(2) }}>
         {stopper
           ? "Bagian dari luar tidak lolos pemeriksaan, jadi data tetap sampai ke tujuan yang benar."
           : bad
@@ -603,56 +486,34 @@ function RouteViz({ payload, result, guards, token, run }: PanelProps) {
   );
 }
 
-function VizPanel(props: PanelProps & { onReplay: () => void }) {
-  const { payload, result, L, onReplay } = props;
-  const kind: VizKind =
-    payload.viz ??
-    (payload.file
-      ? "filename"
-      : payload.route
-        ? "route"
-        : payload.zone
-          ? "zones"
-          : payload.blob
-            ? "steps"
-            : "dump");
-
-  let body;
-  if (!result) {
-    body = <p className="text-sm text-[#8B949E]">{L.missing}</p>;
-  } else if (kind === "filename") body = <FilenameViz {...props} />;
-  else if (kind === "route") body = <RouteViz {...props} />;
-  else if (kind === "steps") body = <StepsViz {...props} />;
-  else if (kind === "dump") body = <DumpViz {...props} />;
-  else body = <ZonesViz {...props} />;
-
-  return (
-    <div className="flex h-full flex-col rounded-lg border border-[#21262D] bg-[#161B22]">
-      <div className="flex flex-wrap items-center gap-2 border-b border-[#21262D] px-4 py-2.5 text-xs text-[#8B949E]">
-        <span className="font-medium text-[#E6EDF3]">{L.vizTitle}</span>
-        <span className="rounded bg-[#F85149]/15 px-1.5 py-0.5 font-mono text-[#F85149]">
-          {payload.id.toUpperCase()}
-        </span>
-        <span className="flex-1">{L.vizHint}</span>
-        <button
-          type="button"
-          onClick={onReplay}
-          className="rounded border border-[#21262D] px-3 py-2 text-xs text-[#8B949E] transition-colors hover:border-[#F0883E] hover:text-[#F0883E]"
-        >
-          Putar ulang
-        </button>
-      </div>
-      {/* diberi key token agar pilihan baru dipasang ulang di keadaan awal */}
-      <div key={props.token} className="flex flex-1 flex-col p-4">
-        {body}
-      </div>
-    </div>
-  );
+// Jenis visualisasi: yang tertulis di payload, atau ditebak dari data yang tersedia.
+function vizKindOf(payload: Payload): VizKind {
+  if (payload.viz) return payload.viz;
+  if (payload.file) return "filename";
+  if (payload.route) return "route";
+  if (payload.zone) return "zones";
+  if (payload.blob) return "steps";
+  return "dump";
 }
 
-/* ------------------------------------------------------------------ */
-/* Entry point template                                                */
-/* ------------------------------------------------------------------ */
+const VIZ: Record<VizKind, (props: PanelProps) => React.JSX.Element> = {
+  zones: ZonesViz,
+  dump: DumpViz,
+  filename: FilenameViz,
+  route: RouteViz,
+  steps: StepsViz,
+};
+
+function VizPanel(props: PanelProps & { onReplay: () => void }) {
+  const { payload, result, animKey, L, onReplay } = props;
+  const Viz = VIZ[vizKindOf(payload)] ?? ZonesViz; // nilai viz tak dikenal jatuh ke zona, seperti sebelumnya
+
+  return (
+    <VizFrame title={L.vizTitle} hint={L.vizHint} payloadId={payload.id} animKey={animKey} onReplay={onReplay}>
+      {result ? <Viz {...props} /> : <p className="text-sm text-muted">{L.missing}</p>}
+    </VizFrame>
+  );
+}
 
 export default function BoundarySimulation({ config }: { config: BoundaryConfig }) {
   const L: Required<Labels> = { ...DEFAULT_LABELS, ...(config.labels ?? {}) };
@@ -661,8 +522,7 @@ export default function BoundarySimulation({ config }: { config: BoundaryConfig 
     guards: config.guards,
     payload: c.payload,
     result: c.result,
-    token: c.token,
-    run: c.run,
+    animKey: c.animKey,
     L,
   });
 

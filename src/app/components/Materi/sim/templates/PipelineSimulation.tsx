@@ -1,21 +1,15 @@
 "use client";
 
+import type { CSSProperties } from "react";
 import SimulationShell, { type SimCtx } from "../SimulationShell";
-import { useArrived } from "../hooks";
 import { splitLabel } from "../format";
 import { LockIcon } from "../icons";
-import { OUTCOME, type OutcomeStyle } from "../theme";
+import { OUTCOME, stagger, type OutcomeStyle } from "../theme";
 import type { BaseResult, BasePayload, Rule, Tag, TourStep } from "../types";
-
-/* ------------------------------------------------------------------ */
-/* Template "pipeline": payload bergerak melewati tahap-tahap, dan      */
-/* di mana ia berhenti bergantung pada implementasinya.                */
-/* ------------------------------------------------------------------ */
+import { DangerBadge } from "../../../../ui";
 
 type Stage = { id: string; label: string; icon?: string };
 type Result = BaseResult & { stoppedAt: string | null };
-// Yang diterima database. `{input}` diganti teks payload.
-// mode "separate" = nilai dikirim di samping perintah (parameterized).
 type QuerySpec = { template: string; mode?: "inline" | "separate"; note?: string };
 type Variant = {
   id: string;
@@ -50,14 +44,9 @@ export type PipelineConfig = {
   labels?: Labels;
 };
 
-/* ------------------------------------------------------------------ */
-/* Glif dan ikon tahap                                                 */
-/* ------------------------------------------------------------------ */
-
-// Digambar sebagai path (bukan glif teks) agar tampil sama di semua perangkat.
 function Glyph({ kind }: { kind: "check" | "cross" | "bang" }) {
   const common = {
-    stroke: "#0D1117",
+    stroke: "var(--color-bg)",
     strokeWidth: 2,
     strokeLinecap: "round" as const,
     fill: "none",
@@ -67,7 +56,6 @@ function Glyph({ kind }: { kind: "check" | "cross" | "bang" }) {
   return <path d="M0 -4.5 L0 1.5 M0 4.5 L0 4.6" {...common} />;
 }
 
-// Ikon garis sederhana untuk tahap pipeline (tanpa file gambar).
 function StageIcon({ kind, x, y, color }: { kind: string; x: number; y: number; color: string }) {
   return (
     <g
@@ -119,127 +107,92 @@ function StageIcon({ kind, x, y, color }: { kind: string; x: number; y: number; 
   );
 }
 
-/* ------------------------------------------------------------------ */
-/* Panel perakitan query: gerakannya adalah pelajarannya               */
-/*  - inline:   teks penyerang MASUK ke dalam perintah                 */
-/*  - separate: teks berjalan dalam kapsul tersegel, tidak pernah menyatu */
-/* ------------------------------------------------------------------ */
-
 const CHIP =
-  "min-w-0 break-all rounded border border-[#F85149]/40 bg-[#F85149]/10 px-2 py-1 font-mono text-xs text-[#FF7B72]";
+  "min-w-0 break-all rounded border border-danger/40 bg-danger/10 px-2 py-1 font-mono text-xs text-danger-soft";
 
 function QueryView({
   variant,
   payload,
   result,
   stages,
-  assembled,
-  token,
+  animKey,
 }: {
   variant: Variant;
   payload: BasePayload;
   result: Result | undefined;
   stages: Stage[];
-  assembled: boolean;
-  token: string;
+  animKey: string;
 }) {
   const q = variant.query;
   if (!q) return null;
 
-  // Diblokir sebelum tahap terakhir = query bahkan tidak pernah dibentuk.
   const stopIdx =
     result && result.stoppedAt !== null ? stages.findIndex((s) => s.id === result.stoppedAt) : -1;
   const blockedEarly = result?.outcome === "neutralized" && stopIdx >= 0 && stopIdx < stages.length - 1;
   const inlineParts = q.template.split("{input}");
-  // "%s" adalah penanda mode parameterized (separate).
   const sepParts = q.template.split("%s");
 
   const codeCls =
-    "whitespace-pre-wrap break-words font-mono text-[13px] leading-6 text-[#C9D1D9] sm:text-sm";
+    "whitespace-pre-wrap break-words font-mono text-[13px] leading-6 text-fg-soft sm:text-sm";
 
-  const trayGone = assembled && !blockedEarly;
-  const tray = (
-    <div
-      className={`grid transition-[grid-template-rows,margin] duration-700 ease-in motion-reduce:transition-none ${
-        trayGone ? "-mb-3 grid-rows-[0fr]" : "grid-rows-[1fr]"
-      }`}
-    >
-      <div
-        className={`flex items-center gap-2 transition-all duration-700 ease-in motion-reduce:transition-none ${
-          trayGone ? "min-h-0 translate-y-7 opacity-0" : "min-h-9 opacity-100"
-        }`}
-      >
-        <span className="shrink-0 text-xs text-[#8B949E]">Input penyerang</span>
-        <span className={CHIP}>{payload.raw}</span>
-        {blockedEarly && (
-          <span className="inline-block h-7 w-3 shrink-0 rounded bg-[#3FB950]" aria-hidden="true" />
-        )}
-      </div>
+  // Input penyerang hanya ditampilkan di nampan bila ia ditolak sebelum menjadi bagian query.
+  const tray = blockedEarly && (
+    <div className="fx-in flex min-h-9 items-center gap-2">
+      <span className="shrink-0 text-xs text-muted">Input penyerang</span>
+      <span className={CHIP}>{payload.raw}</span>
+      <span className="inline-block h-7 w-3 shrink-0 rounded bg-ok" aria-hidden="true" />
     </div>
   );
 
   return (
-    <div className="flex h-full flex-col rounded-lg border border-[#21262D] bg-[#161B22]">
-      <div className="flex flex-wrap items-center gap-2 border-b border-[#21262D] px-4 py-2.5 text-xs text-[#8B949E]">
-        <span className="font-medium text-[#E6EDF3]">Query yang dirakit</span>
-        <span className="rounded bg-[#F85149]/15 px-1.5 py-0.5 font-mono text-[#F85149]">
+    <div className="flex h-full flex-col rounded-lg border border-line bg-surface">
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5 text-xs text-muted">
+        <span className="font-medium text-fg">Query yang dirakit</span>
+        <DangerBadge>
           {payload.id.toUpperCase()}
-        </span>
+        </DangerBadge>
         <span>ketuk payload lain untuk mengganti</span>
       </div>
 
-      {/* diberi key token agar pilihan baru dipasang ulang di keadaan awal */}
-      <div key={token} className="flex flex-1 flex-col justify-center gap-3 p-4">
+      <div key={animKey} className="flex flex-1 flex-col justify-center gap-3 p-4">
         {tray}
 
         {blockedEarly ? (
-          <p className="text-sm leading-relaxed text-[#3FB950]">
+          <p className="text-sm leading-relaxed text-ok">
             Ditolak di tahap {stages[stopIdx].label} sebelum query dibentuk. Tidak ada perintah
             yang sampai ke database.
           </p>
         ) : q.mode === "separate" ? (
           <>
-            <div className={codeCls}>
+            <div className={`fx-in ${codeCls}`}>
               {sepParts.map((part, i) => (
                 <span key={i}>
                   {part}
                   {i < sepParts.length - 1 && (
-                    <span className="rounded border border-[#F0883E]/50 bg-[#F0883E]/10 px-1 text-[#F0883E]">
+                    <span className="rounded border border-accent/50 bg-accent/10 px-1 text-accent">
                       %s
                     </span>
                   )}
                 </span>
               ))}
             </div>
-            <div className="rounded-md border border-dashed border-[#3FB950]/50 bg-[#3FB950]/5 p-3">
-              <p className="mb-2 flex items-center gap-1.5 text-xs text-[#3FB950]">
+            <div className="rounded-md border border-dashed border-ok/50 bg-ok/5 p-3">
+              <p className="mb-2 flex items-center gap-1.5 text-xs text-ok">
                 <LockIcon />
                 Dikirim terpisah sebagai data. Tidak pernah menjadi bagian dari perintah.
               </p>
-              <div
-                className={`flex min-h-9 items-center transition-all duration-700 ease-out motion-reduce:transition-none ${
-                  assembled ? "translate-y-0 opacity-100" : "-translate-y-6 opacity-0"
-                }`}
-                style={{ transitionDelay: assembled ? "350ms" : "0ms" }}
-              >
+              <div className="fx-in flex min-h-9 items-center" style={stagger(1, 300)}>
                 <span className={CHIP}>{payload.raw}</span>
               </div>
             </div>
           </>
         ) : (
-          <div className={codeCls}>
+          <div className={`fx-in ${codeCls}`}>
             {inlineParts.map((part, i) => (
               <span key={i}>
                 {part}
                 {i < inlineParts.length - 1 && (
-                  <span
-                    className={`rounded outline outline-dashed box-decoration-clone transition-all duration-700 ease-out motion-reduce:transition-none ${
-                      assembled
-                        ? "bg-[#F85149]/25 text-[#FF7B72] outline-transparent"
-                        : "bg-[#F85149]/0 text-transparent outline-[#F85149]/60"
-                    }`}
-                    style={{ transitionDelay: assembled ? "350ms" : "0ms" }}
-                  >
+                  <span className="rounded bg-danger/25 text-danger-soft box-decoration-clone">
                     {payload.raw}
                   </span>
                 )}
@@ -249,24 +202,21 @@ function QueryView({
         )}
 
         {q.note && !blockedEarly && (
-          <p className="border-t border-[#21262D] pt-3 text-sm leading-relaxed text-[#C9D1D9]">{q.note}</p>
+          <p className="border-t border-line pt-3 text-sm leading-relaxed text-fg-soft">{q.note}</p>
         )}
       </div>
     </div>
   );
 }
 
-/* ------------------------------------------------------------------ */
-/* Lajur payload                                                       */
-/* ------------------------------------------------------------------ */
-
-const W = 360; // satuan SVG. Ukurannya untuk ponsel, membesar di desktop.
+const W = 360;
 const LANE_H = 38;
 const TOP = 74;
 const X_FIRST = 56;
 const X_LAST = 304;
-const STAGGER_MS = 250;
-const MARKER_DELAY_MS = 950; // transisi paket berdurasi 1000
+const STAGGER_MS = 250; // jeda keberangkatan antar lajur
+const MS_PER_UNIT = 5; // kecepatan paket: milidetik per satuan jarak (perjalanan penuh sekitar 1,2 detik)
+const MIN_TRAVEL_MS = 400; // paket yang berhenti di tahap awal tetap terlihat bergerak
 
 function LanesPanel({
   config,
@@ -278,24 +228,20 @@ function LanesPanel({
   L: Required<Labels>;
 }) {
   const { stages, payloads } = config;
-  const { variant, step, focusId, pickPayload, seen, runKey } = ctx;
-
-  // Lajur diputar ulang saat implementasi berganti, tidak saat skenario berganti.
-  const laneToken = `${variant.id}:${runKey}`;
-  const go = useArrived(laneToken, seen);
+  const { variant, step, payload: focus, pickPayload, variantKey } = ctx;
 
   const n = stages.length;
   const xs = stages.map((_, i) => X_FIRST + (i * (X_LAST - X_FIRST)) / (n - 1));
   const H = TOP + payloads.length * LANE_H + 6;
 
   return (
-    <div className="min-w-0 rounded-lg border border-[#21262D] bg-[#161B22] p-4">
+    <div className="min-w-0 rounded-lg border border-line bg-surface p-4">
       <div className="mb-2 flex items-center justify-between">
-        <span className="text-sm font-medium text-[#E6EDF3]">{L.journey}</span>
+        <span className="text-sm font-medium text-fg">{L.journey}</span>
         <button
           type="button"
           onClick={ctx.replay}
-          className="rounded border border-[#21262D] px-3 py-2 text-xs text-[#8B949E] transition-colors hover:border-[#F0883E] hover:text-[#F0883E]"
+          className="rounded border border-line px-3 py-2 text-xs text-muted transition-colors hover:border-accent hover:text-accent"
         >
           Putar ulang
         </button>
@@ -307,12 +253,11 @@ function LanesPanel({
         role="img"
         aria-label={L.ariaJourney}
       >
-        {/* ikon, kolom, dan label tahap */}
         {stages.map((s, i) => {
           const lines = splitLabel(s.label);
           const kind = s.icon ?? (i === 0 ? "user" : i === n - 1 ? "database" : "server");
           const lit = step?.stage === s.id;
-          const tone = lit ? "#F0883E" : "#8B949E";
+          const tone = lit ? "var(--color-accent)" : "var(--color-muted)";
           return (
             <g key={s.id}>
               {lit && (
@@ -320,9 +265,9 @@ function LanesPanel({
                   cx={xs[i]}
                   cy={20}
                   r={16}
-                  fill="#F0883E"
+                  fill="var(--color-accent)"
                   fillOpacity={0.12}
-                  stroke="#F0883E"
+                  stroke="var(--color-accent)"
                   strokeOpacity={0.6}
                 />
               )}
@@ -344,7 +289,7 @@ function LanesPanel({
                 x2={xs[i]}
                 y1={64}
                 y2={H - 4}
-                stroke={lit ? "#F0883E" : "#30363D"}
+                stroke={lit ? "var(--color-accent)" : "var(--color-line-strong)"}
                 strokeOpacity={lit ? 0.7 : 1}
                 strokeDasharray="3 4"
               />
@@ -352,13 +297,12 @@ function LanesPanel({
           );
         })}
 
-        {/* lajur */}
         {payloads.map((p, i) => {
           const res = variant.results[p.id];
           const o: OutcomeStyle | undefined = res ? OUTCOME[res.outcome] : undefined;
           const y = TOP + i * LANE_H + LANE_H / 2;
-          const focused = p.id === focusId;
-          const dim = step !== null && !focused; // pemandu menyorot satu payload
+          const focused = p.id === focus.id;
+          const dim = step !== null && !focused;
 
           let endIdx = 0;
           if (res) {
@@ -369,8 +313,13 @@ function LanesPanel({
           const neutralized = res?.outcome === "neutralized";
           const blockedEarly = neutralized && endIdx < n - 1;
           const glyph = neutralized ? (blockedEarly ? "cross" : "check") : "bang";
-          const arriveDelay = `${i * STAGGER_MS + MARKER_DELAY_MS}ms`;
-          const packetColor = go && neutralized ? "#3FB950" : "#F85149";
+          const packetColor = neutralized ? "var(--color-ok)" : "var(--color-danger)";
+
+          // Paket menunggu di tahap pertama, berangkat sesuai urutan lajur, lalu meluncur ke tahap akhirnya.
+          const dist = endX - xs[0];
+          const travelMs = Math.max(MIN_TRAVEL_MS, Math.round(dist * MS_PER_UNIT));
+          const departMs = i * STAGGER_MS;
+          const markerMs = departMs + (dist > 0 ? travelMs : 400);
 
           return (
             <g
@@ -379,7 +328,6 @@ function LanesPanel({
               className="transition-opacity duration-300 motion-reduce:transition-none"
               style={{ cursor: "pointer", opacity: dim ? 0.35 : 1 }}
             >
-              {/* pita yang bisa diketuk, diberi garis tepi untuk payload yang difokuskan */}
               <rect
                 x={4}
                 y={y - LANE_H / 2 + 2}
@@ -387,67 +335,51 @@ function LanesPanel({
                 height={LANE_H - 4}
                 rx={7}
                 fill="transparent"
-                stroke={focused ? "#F0883E" : "none"}
+                stroke={focused ? "var(--color-accent)" : "none"}
                 strokeOpacity={0.55}
               />
-              <line x1={xs[0]} x2={xs[n - 1]} y1={y} y2={y} stroke="#30363D" />
+              <line x1={xs[0]} x2={xs[n - 1]} y1={y} y2={y} stroke="var(--color-line-strong)" />
 
-              <g
-                key={`${laneToken}:${p.id}`}
-                className="transition-transform duration-1000 ease-out motion-reduce:transition-none"
-                style={{
-                  transform: `translate(${go ? endX : xs[0]}px, ${y}px)`,
-                  transitionDelay: `${i * STAGGER_MS}ms`,
-                }}
-              >
-                <rect
-                  x={-18}
-                  y={-11}
-                  width={36}
-                  height={22}
-                  rx={6}
-                  fillOpacity={0.18}
-                  className="transition-[fill,stroke] duration-300 motion-reduce:transition-none"
-                  style={{ fill: packetColor, stroke: packetColor, transitionDelay: arriveDelay }}
-                />
-                <text
-                  textAnchor="middle"
-                  dy="0.35em"
-                  fontSize="11"
-                  fontFamily="monospace"
-                  className="transition-[fill] duration-300 motion-reduce:transition-none"
-                  style={{ fill: packetColor, transitionDelay: arriveDelay }}
+              {/* Posisi akhir di <g> luar, gerakan di <g> dalam: keduanya memakai transform dan tidak boleh satu elemen. */}
+              <g key={`${variantKey}:${p.id}`} transform={`translate(${endX} ${y})`}>
+                <g
+                  className={dist > 0 ? "fx-move" : "fx-in"}
+                  style={
+                    {
+                      animationDelay: `${departMs}ms`,
+                      "--move-from": `${-dist}px`,
+                      "--move-ms": `${travelMs}ms`,
+                    } as CSSProperties
+                  }
                 >
-                  {p.id.toUpperCase()}
-                </text>
+                  <rect
+                    x={-18}
+                    y={-11}
+                    width={36}
+                    height={22}
+                    rx={6}
+                    fillOpacity={0.18}
+                    style={{ fill: packetColor, stroke: packetColor }}
+                  />
+                  <text
+                    textAnchor="middle"
+                    dy="0.35em"
+                    fontSize="11"
+                    fontFamily="monospace"
+                    style={{ fill: packetColor }}
+                  >
+                    {p.id.toUpperCase()}
+                  </text>
+                </g>
               </g>
 
               {res && o && (
-                <g
-                  key={`m:${laneToken}:${p.id}`}
-                  className="transition-opacity duration-300 motion-reduce:transition-none"
-                  style={{ opacity: go ? 1 : 0, transitionDelay: arriveDelay }}
-                >
-                  <g transform={`translate(${endX + 30} ${y})`}>
+                <g key={`m:${variantKey}:${p.id}`} transform={`translate(${endX + 30} ${y})`}>
+                  <g className="fx-in" style={{ animationDelay: `${markerMs}ms` }}>
                     {blockedEarly ? (
                       <rect x={-9} y={-14} width={18} height={28} rx={5} fill={o.color} />
                     ) : (
-                      <>
-                        {!neutralized && (
-                          <circle
-                            r={9}
-                            fill={o.color}
-                            className="animate-ping motion-reduce:animate-none"
-                            style={{
-                              transformBox: "fill-box",
-                              transformOrigin: "center",
-                              animationIterationCount: 3,
-                              animationDelay: arriveDelay,
-                            }}
-                          />
-                        )}
-                        <circle r={9} fill={o.color} />
-                      </>
+                      <circle r={9} fill={o.color} />
                     )}
                     <Glyph kind={glyph} />
                   </g>
@@ -460,10 +392,6 @@ function LanesPanel({
     </div>
   );
 }
-
-/* ------------------------------------------------------------------ */
-/* Entry point template                                                */
-/* ------------------------------------------------------------------ */
 
 export default function PipelineSimulation({ config }: { config: PipelineConfig }) {
   const L: Required<Labels> = { ...DEFAULT_LABELS, ...(config.labels ?? {}) };
@@ -483,8 +411,7 @@ export default function PipelineSimulation({ config }: { config: PipelineConfig 
             payload={c.payload}
             result={c.result}
             stages={config.stages}
-            assembled={c.run}
-            token={c.token}
+            animKey={c.animKey}
           />
         ) : null
       }

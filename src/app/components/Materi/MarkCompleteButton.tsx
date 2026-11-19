@@ -1,10 +1,8 @@
 "use client";
-
+import CertificateAwardedModal from "@/app/components/Materi/CertificateAwardedModal";
 import { useState, useTransition } from "react";
 import { markMaterialComplete } from "@/app/materi/actions";
-import CertificateAwardedModal, {
-  type AwardedCertification,
-} from "@/app/components/Materi/CertificateAwardedModal";
+import type { AwardedCertification } from "@/../utils/certifications";
 
 export default function MarkCompleteButton({
   materialId,

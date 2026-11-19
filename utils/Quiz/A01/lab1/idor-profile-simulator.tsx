@@ -1,8 +1,7 @@
-// Save as: utils/Quiz/A01/lab1/idor-profile-simulator.tsx
 "use client";
 
 import { useState, useTransition } from "react";
-import { attemptIdorProfileAccess } from "./idor-profile-attempts";
+import { submitAttempt, type AttemptResult } from "@/../utils/Quiz/attempts";
 import type { IdorProfileCriteria, IdorProfileFailureReason } from "./idor-profile-evaluator";
 import type { ProgressCounters } from "@/../utils/Quiz/exercise-progress";
 
@@ -35,12 +34,12 @@ export default function IdorProfileSimulator({
   onReconsiderPrompt: () => void;
 }) {
   const [idInput, setIdInput] = useState("");
-  const [lastResult, setLastResult] = useState<Awaited<ReturnType<typeof attemptIdorProfileAccess>> | null>(null);
+  const [lastResult, setLastResult] = useState<AttemptResult<"idor_profile_access"> | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const submit = () => {
     startTransition(async () => {
-      const result = await attemptIdorProfileAccess(categoryId, exerciseId, criteria, idInput);
+      const result = await submitAttempt<"idor_profile_access">(categoryId, exerciseId, idInput);
       setLastResult(result);
       if (result.counters) {
         onCountersUpdate(result.counters);

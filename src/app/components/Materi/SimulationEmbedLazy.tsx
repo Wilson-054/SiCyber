@@ -7,7 +7,7 @@ import type { SimulationRow } from "@/app/components/Materi/SimulationEmbed";
 // supaya halaman tidak melonjak ketika simulasi (ribuan piksel) akhirnya muncul.
 const SimulationEmbed = dynamic(() => import("@/app/components/Materi/SimulationEmbed"), {
   loading: () => (
-    <div className="my-10 min-h-[32rem] animate-pulse rounded-md border border-[#21262D] bg-[#161B22]" />
+    <div className="my-10 min-h-[32rem] animate-pulse rounded-md border border-line bg-surface" />
   ),
 });
 
@@ -15,7 +15,7 @@ export default function SimulationEmbedLazy({ sim }: { sim: SimulationRow | unde
   // Tanpa data, tidak perlu memuat chunk sama sekali.
   if (!sim) {
     return (
-      <div className="my-6 rounded-md border border-dashed border-[#21262D] p-4 text-xs text-[#8B949E]">
+      <div className="my-6 rounded-md border border-dashed border-line p-4 text-xs text-muted">
         Simulasi tidak ditemukan.
       </div>
     );

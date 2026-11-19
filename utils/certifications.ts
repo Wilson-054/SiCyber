@@ -16,34 +16,26 @@ type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>;
 
 const POSTTEST_KIND = "posttest";
 
-// Union "exercise" | "category" dipertahankan supaya CertificateAwardedModal
-// tetap lolos tsc. Tidak ada kode yang membuat nilai bertipe "exercise".
+// Satu-satunya definisi tipe sertifikat di aplikasi.
 export type AwardedCertification = {
   code: string;
   title: string;
-  type: "exercise" | "category";
 };
 
-export type UserCertificate = {
-  code: string;
-  title: string;
-  type: "category";
+export type UserCertificate = AwardedCertification & {
   issued_at: string;
 };
 
-// PostgREST bisa mengembalikan objek atau array tergantung bentuk relasi.
-type Embed<T> = T | T[] | null;
-function first<T>(value: Embed<T>): T | null {
-  return Array.isArray(value) ? (value[0] ?? null) : value;
-}
-
-type CategoryRow = { owasp_rank: string | null; name: string };
-type QuizRow = { kind: string; categories: Embed<CategoryRow> };
+// Bentuk baris hasil query di bawah. Relasinya many-to-one, jadi quizzes dan
+// categories bertipe objek (bukan array). Tipe ini dipasang lewat overrideTypes().
 type ResultRow = {
   score: number | null;
   total: number | null;
   submitted_at: string | null;
-  quizzes: Embed<QuizRow>;
+  quizzes: {
+    kind: string;
+    categories: { owasp_rank: string | null; name: string };
+  };
 };
 
 const RESULT_SELECT =
@@ -52,19 +44,12 @@ const RESULT_SELECT =
 function toCertificate(row: ResultRow): UserCertificate | null {
   if (row.score == null || row.total == null || !row.submitted_at) return null;
   if (!isPassing(row.score, row.total)) return null;
+  if (row.quizzes.kind !== POSTTEST_KIND) return null;
 
-  const quiz = first(row.quizzes);
-  if (!quiz || quiz.kind !== POSTTEST_KIND) return null;
+  const { owasp_rank, name } = row.quizzes.categories;
+  if (!owasp_rank) return null;
 
-  const category = first(quiz.categories);
-  if (!category || !category.owasp_rank) return null;
-
-  return {
-    code: category.owasp_rank,
-    title: category.name,
-    type: "category",
-    issued_at: row.submitted_at,
-  };
+  return { code: owasp_rank, title: name, issued_at: row.submitted_at };
 }
 
 /**
@@ -81,7 +66,8 @@ export async function getUserCertificates(
     .eq("quizzes.kind", POSTTEST_KIND)
     .not("submitted_at", "is", null)
     .not("score", "is", null)
-    .order("submitted_at", { ascending: true });
+    .order("submitted_at", { ascending: true })
+    .overrideTypes<ResultRow[], { merge: false }>();
 
   if (error) {
     console.error("[getUserCertificates] select quiz_results gagal", {
@@ -96,7 +82,7 @@ export async function getUserCertificates(
   const byCategory = new Map<string, UserCertificate>();
 
   // Urutan ascending: percobaan lulus pertama per kategori yang menang.
-  for (const row of (data ?? []) as unknown as ResultRow[]) {
+  for (const row of data ?? []) {
     const cert = toCertificate(row);
     if (!cert || byCategory.has(cert.code)) continue;
     byCategory.set(cert.code, cert);
@@ -122,7 +108,8 @@ export async function getNewlyAwardedCertifications(
     .select(RESULT_SELECT)
     .eq("id", resultId)
     .eq("user_id", userId)
-    .maybeSingle();
+    .maybeSingle()
+    .overrideTypes<ResultRow, { merge: false }>();
 
   if (error) {
     console.error("[getNewlyAwardedCertifications] select gagal", error.message);
@@ -130,8 +117,7 @@ export async function getNewlyAwardedCertifications(
   }
   if (!data) return [];
 
-  const row = data as unknown as ResultRow;
-  const thisCert = toCertificate(row);
+  const thisCert = toCertificate(data);
   if (!thisCert) return [];
 
   // Baru jika percobaan lulus pertama untuk kategori ini adalah percobaan ini.
@@ -139,5 +125,5 @@ export async function getNewlyAwardedCertifications(
   const held = all.find((c) => c.code === thisCert.code);
   if (!held || held.issued_at !== thisCert.issued_at) return [];
 
-  return [{ code: thisCert.code, title: thisCert.title, type: "category" }];
+  return [{ code: thisCert.code, title: thisCert.title }];
 }

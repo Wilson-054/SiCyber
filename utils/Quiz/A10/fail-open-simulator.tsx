@@ -2,7 +2,7 @@
 "use client";
 
 import { useState } from "react";
-import { attemptFailOpenAccess } from "./fail-open-attempts";
+import { submitAttempt, type AttemptResult } from "@/../utils/Quiz/attempts";
 import type {
   FailOpenAuthzCriteria,
   FailOpenFailureReason,
@@ -43,7 +43,7 @@ export default function FailOpenSimulator({
   onReconsiderPrompt: () => void;
 }) {
   const [documentId, setDocumentId] = useState("");
-  const [lastResult, setLastResult] = useState<Awaited<ReturnType<typeof attemptFailOpenAccess>> | null>(
+  const [lastResult, setLastResult] = useState<AttemptResult<"fail_open_authz_bypass"> | null>(
     null
   );
   const [isPending, setIsPending] = useState(false);
@@ -51,7 +51,7 @@ export default function FailOpenSimulator({
   const submit = async () => {
     setIsPending(true);
     try {
-      const result = await attemptFailOpenAccess(categoryId, exerciseId, criteria, documentId);
+      const result = await submitAttempt<"fail_open_authz_bypass">(categoryId, exerciseId, documentId);
       setLastResult(result);
       if (result.counters) {
         onCountersUpdate(result.counters);

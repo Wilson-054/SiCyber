@@ -2,7 +2,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { attemptSqliLogin } from "./sqli-attempts";
+import { submitAttempt } from "@/../utils/Quiz/attempts";
 import type { SqliLoginCriteria } from "./sqli-evaluator";
 import type { ProgressCounters } from "@/../utils/Quiz/exercise-progress";
 
@@ -17,7 +17,6 @@ export default function SqliLoginSimulator({
   categoryId,
   exerciseId,
   scenarioConfig,
-  criteria,
   feedbackByOutcome,
   onCountersUpdate,
   onReconsiderPrompt,
@@ -41,7 +40,7 @@ export default function SqliLoginSimulator({
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     startTransition(async () => {
-      const result = await attemptSqliLogin(categoryId, exerciseId, criteria, username, password);
+      const result = await submitAttempt<"sqli_login_bypass">(categoryId, exerciseId, { username, password });
       setLastResult(result);
       if (result.counters) {
         onCountersUpdate(result.counters);
@@ -83,7 +82,7 @@ export default function SqliLoginSimulator({
           disabled={isPending}
           className="rounded bg-[#F0883E] px-4 py-2 text-sm font-medium text-[#0D1117] hover:bg-[#F0883E]/90 disabled:opacity-50"
         >
-          {isPending ? "Memeriksa…" : "M    asuk"}
+          {isPending ? "Memeriksa…" : "Masuk"}
         </button>
       </form>
 
