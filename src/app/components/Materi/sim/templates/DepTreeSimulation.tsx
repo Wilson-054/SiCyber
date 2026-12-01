@@ -5,7 +5,7 @@ import { LockIcon } from "../icons";
 import { splitLabel } from "../format";
 import { ACCENT, OUTCOME, alpha, stagger } from "../theme";
 import type { BaseResult, BasePayload, Rule, Tag, TourStep } from "../types";
-import { DangerBadge } from "../../../../ui";
+import { Card, DangerBadge, GhostButton, OutcomePill, PanelHeader, PayloadChip } from "../../../../ui";
 
 type Stage = { id: string; label: string };
 type Payload = BasePayload & { node?: string };
@@ -81,7 +81,7 @@ function GatesStrip({
   const fill = endIdx > 0 ? ((xs[endIdx] - xs[0]) / span) * 100 : 0;
 
   return (
-    <div className="fx-in rounded-lg border border-line bg-surface p-4">
+    <Card className="fx-in p-4">
       <p className="mb-3 text-sm font-medium text-fg">{title}</p>
       <div role="img" aria-label={ariaLabel}>
         <div className="relative h-5">
@@ -134,7 +134,7 @@ function GatesStrip({
           })}
         </div>
       </div>
-    </div>
+    </Card>
   );
 }
 
@@ -192,8 +192,8 @@ function TreeCard({
   const o = result ? OUTCOME[result.outcome] : undefined;
 
   return (
-    <div className="rounded-lg border border-line bg-surface">
-      <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5 text-xs text-muted">
+    <Card>
+      <PanelHeader>
         <span className="font-medium text-fg">Peta dependensi</span>
         <DangerBadge>
           {payload.id.toUpperCase()}
@@ -201,21 +201,15 @@ function TreeCard({
         <span>
           Terlihat oleh tim: {seenCount} dari {real.length}
         </span>
-        <button
-          type="button"
-          onClick={onReplay}
-          className="ml-auto rounded border border-line px-3 py-2 text-xs text-muted transition-colors hover:border-accent hover:text-accent"
-        >
+        <GhostButton onClick={onReplay} className="ml-auto">
           Putar ulang
-        </button>
-      </div>
+        </GhostButton>
+      </PanelHeader>
 
       <div className="space-y-3 p-4">
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="text-muted">Skenario</span>
-          <span className="min-w-0 break-words rounded border border-danger/40 bg-danger/10 px-2 py-1 font-mono text-danger-soft">
-            {payload.raw}
-          </span>
+          <PayloadChip className="break-words">{payload.raw}</PayloadChip>
         </div>
 
         <div key={animKey} className="flex flex-col gap-1.5">
@@ -288,16 +282,14 @@ function TreeCard({
 
         {result && o ? (
           <div className="space-y-1.5" aria-live="polite">
-            <span className={`inline-block rounded-full border px-2.5 py-0.5 text-xs font-medium ${o.cls}`}>
-              {result.label ?? o.label}
-            </span>
+            <OutcomePill className={o.cls}>{result.label ?? o.label}</OutcomePill>
             <p className="text-sm leading-relaxed text-fg-soft">{result.reason}</p>
           </div>
         ) : (
           <p className="text-sm text-muted">Hasil untuk skenario ini belum tersedia di implementasi ini.</p>
         )}
       </div>
-    </div>
+    </Card>
   );
 }
 

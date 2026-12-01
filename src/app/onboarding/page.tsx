@@ -1,4 +1,3 @@
-
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
@@ -6,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/../utils/supabase/client'
 import { scoreInterest } from '@/../utils/Quiz/scoring'
 import MultipleChoiceQuiz from '@/../utils/Quiz/multiple-choice-quiz'
+import { Eyebrow, PrimaryButton, ProgressBar, StatusBox } from '@/app/ui'
 import type {
   AnswerMap,
   Category,
@@ -260,7 +260,7 @@ export default function OnboardingQuiz() {
         return
       }
 
-      const code = result.recommendedCategory?.code ?? 'A01'
+      const code = result.recommendedCategory?.owasp_rank ?? 'A01'
       router.push(`/materi/${code}`)
     } catch (error) {
       console.error(
@@ -279,7 +279,7 @@ export default function OnboardingQuiz() {
   if (stage === 'loading') {
     return (
       <div className="mx-auto flex min-h-[60vh] max-w-xl items-center justify-center">
-        <p className="font-mono text-sm text-slate-400">
+        <p className="font-mono text-sm text-muted">
           memuat kuis onboarding…
         </p>
       </div>
@@ -288,41 +288,42 @@ export default function OnboardingQuiz() {
 
   if (stage === 'error') {
     return (
-      <div
+      <StatusBox
+        tone="danger"
         role="alert"
-        className="mx-auto max-w-xl rounded-lg border border-red-900/50 bg-red-950/30 p-6 text-center"
+        className="mx-auto max-w-xl p-6 text-center"
       >
-        <p className="text-red-300">{errorMsg}</p>
-      </div>
+        <p className="text-danger-soft">{errorMsg}</p>
+      </StatusBox>
     )
   }
 
   if (stage === 'result' && result) {
     return (
       <div className="mx-auto max-w-xl">
-        <div className="rounded-2xl border border-slate-800 bg-slate-900 p-8">
-          <p className="font-mono text-xs uppercase tracking-widest text-teal-400">
-            Hasil Onboarding
-          </p>
+        <div className="rounded-2xl border border-line bg-bg p-8">
+          <Eyebrow>Hasil Onboarding</Eyebrow>
 
           {result.recommendedCategory ? (
-            <h2 className="mt-2 text-2xl font-semibold text-slate-100">
+            <h2 className="mt-2 text-2xl font-semibold text-fg">
               Kami sarankan mulai dari{' '}
-              <span className="text-teal-400">
+              <span className="text-accent">
                 {result.recommendedCategory.name}
               </span>{' '}
-              <span className="text-slate-500">
-                ({result.recommendedCategory.code})
-              </span>
+              {result.recommendedCategory.owasp_rank && (
+                <span className="text-muted">
+                  ({result.recommendedCategory.owasp_rank})
+                </span>
+              )}
             </h2>
           ) : (
-            <h2 className="mt-2 text-2xl font-semibold text-slate-100">
+            <h2 className="mt-2 text-2xl font-semibold text-fg">
               Terima kasih sudah mengisi onboarding
             </h2>
           )}
 
           <div className="mt-6 space-y-2">
-            <p className="text-xs uppercase tracking-wide text-slate-500">
+            <p className="text-xs uppercase tracking-wide text-muted">
               Minat per kategori
             </p>
 
@@ -332,38 +333,33 @@ export default function OnboardingQuiz() {
 
               return (
                 <div key={category.id}>
-                  <div className="mb-1 flex justify-between text-xs text-slate-400">
+                  <div className="mb-1 flex justify-between text-xs text-muted">
                     <span>{category.name}</span>
                     <span>
                       {score}/{total}
                     </span>
                   </div>
 
-                  <div className="h-1.5 w-full rounded-full bg-slate-800">
-                    <div
-                      className="h-1.5 rounded-full bg-teal-500"
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
+                  <ProgressBar percent={pct} />
                 </div>
               )
             })}
           </div>
 
           {errorMsg && (
-            <p role="alert" className="mt-4 text-sm text-red-400">
+            <p role="alert" className="mt-4 text-sm text-danger">
               {errorMsg}
             </p>
           )}
 
-          <button
+          <PrimaryButton
             type="button"
             onClick={confirmAndStart}
             disabled={saving}
-            className="mt-8 w-full rounded-lg bg-teal-500 py-3 font-medium text-slate-950 transition hover:bg-teal-400 disabled:cursor-not-allowed disabled:opacity-60"
+            className="mt-8 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {saving ? 'Menyimpan…' : 'Mulai Belajar'}
-          </button>
+          </PrimaryButton>
         </div>
       </div>
     )
@@ -374,7 +370,6 @@ export default function OnboardingQuiz() {
       <MultipleChoiceQuiz
         questions={questions}
         onFinish={handleFinish}
-        accent="teal"
         finishLabel="Lihat Rekomendasi"
         questionTag={(question) =>
           categoryName.get(question.category_id) ?? null

@@ -1,9 +1,3 @@
-// Save as: utils/Quiz/A02/xxe/xxe-evaluator.ts
-
-// Mensimulasikan parser XML yang mengizinkan external entity. Tidak ada
-// parser XML sungguhan dan tidak ada akses filesystem/network nyata di sini
-// — semua "file" datang dari criteria.simulated_files (data simulasi).
-// Deteksi DOCTYPE/ENTITY dan penggunaannya di elemen murni lewat regex.
 
 export type XxeSimulatedFile = {
   path: string;
@@ -34,9 +28,6 @@ export type XxeFailureReason =
 export type XxeAttemptResult = {
   success: boolean;
   reason: XxeFailureReason | "ok";
-  // Isi file yang berhasil "dibaca" dan dipantulkan ke elemen refleksi —
-  // tetap ditampilkan walau reason === "non_target_file", supaya peserta
-  // tahu mereka di jalur yang benar tapi belum menyasar file yang tepat.
   revealedElement?: string;
   revealedContent?: string;
   resolvedPath?: string;
@@ -45,12 +36,10 @@ export type XxeAttemptResult = {
 function extractDoctypeEntity(
   xml: string
 ): { entityName: string; entityUri: string } | null {
-  // Ambil internal subset DOCTYPE: <!DOCTYPE root [ ... ]>
   const doctypeMatch = xml.match(/<!DOCTYPE[^[>]*\[([\s\S]*?)\]\s*>/i);
   if (!doctypeMatch) return null;
 
   const internalSubset = doctypeMatch[1];
-  // <!ENTITY nama SYSTEM "uri">  (atau pakai tanda kutip tunggal)
   const entityMatch = internalSubset.match(
     /<!ENTITY\s+(\w+)\s+SYSTEM\s+["']([^"']+)["']\s*>/i
   );
@@ -87,7 +76,6 @@ export function evaluateXxeAttempt(
     return { success: false, reason: "no_xml_entered" };
   }
 
-  // Cek sangat ringan: dokumen minimal harus terlihat seperti XML.
   if (!trimmed.startsWith("<")) {
     return { success: false, reason: "malformed_xml" };
   }
@@ -115,7 +103,6 @@ export function evaluateXxeAttempt(
     return { success: false, reason: "unsupported_scheme" };
   }
 
-  // file:///etc/hostname -> rest = "/etc/hostname" (tiga slash: host kosong)
   const resolvedPath = rest.startsWith("/") ? rest : `/${rest}`;
 
   const file = criteria.simulated_files.find((f) => f.path === resolvedPath);

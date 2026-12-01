@@ -1,9 +1,10 @@
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/../utils/supabase/server";
+import { getItemNav } from "@/../utils/item-nav";
 import { getCategorySequenceState, itemKey } from "@/../utils/progress-lock";
 import ExerciseWorkspace from "@/../utils/Quiz/exercise-workspace";
 import type { ExerciseCriteria } from "@/../utils/Quiz/types";
+import { BackLink, InfoBox, PageHeader, PageLead, PageShell, PageTitle } from "@/app/ui";
 
 export default async function ExerciseDetailPage({
   params,
@@ -91,41 +92,42 @@ export default async function ExerciseDetailPage({
     }
   }
 
+  const nav = await getItemNav(supabase, {
+    categoryId: category.id,
+    rank: category.owasp_rank,
+    current: { type: "exercise", id: exercise.id },
+    userId: user?.id ?? null,
+  });
+
   return (
-    <main className="min-h-screen bg-[#0D1117] text-[#E6EDF3]">
-      <div className="mx-auto max-w-3xl px-6 py-16">
-        <Link
-          href={`/materi/${category.owasp_rank}`}
-          className="mb-8 inline-flex items-center gap-1.5 font-mono text-xs uppercase tracking-wider text-[#8B949E] hover:text-[#F0883E]"
-        >
-          ← {category.name}
-        </Link>
+    <PageShell>
+      <BackLink href={`/materi/${category.owasp_rank}`}>← {category.name}</BackLink>
 
-        <header className="mb-8 border-b border-[#21262D] pb-6">
-          <h1 className="text-3xl font-semibold tracking-tight">{exercise.title}</h1>
-          {exercise.description && (
-            <p className="mt-3 text-sm leading-relaxed text-[#8B949E]">{exercise.description}</p>
-          )}
-        </header>
-
-        {!user && (
-          <div className="mb-6 rounded-md border border-[#21262D] bg-[#161B22] px-4 py-3 text-sm text-[#8B949E]">
-            Masuk untuk menyimpan progres latihan ini.
-          </div>
+      <PageHeader>
+        <PageTitle>{exercise.title}</PageTitle>
+        {exercise.description && (
+          <PageLead>{exercise.description}</PageLead>
         )}
+      </PageHeader>
 
-        <ExerciseWorkspace
-          categoryId={category.id}
-          categoryCode={category.owasp_rank}
-          exerciseId={exercise.id}
-          hints={hints ?? []}
-          scenarioConfig={exercise.scenario_config ?? {}}
-          criteria={criteria}
-          feedbackByOutcome={feedbackByOutcome}
-          initialCounters={initialCounters}
-          isLastExercise={isLastExercise}
-        />
-      </div>
-    </main>
+      {!user && (
+        <InfoBox compact className="mb-6">
+          Masuk untuk menyimpan progres latihan ini.
+        </InfoBox>
+      )}
+
+      <ExerciseWorkspace
+        categoryId={category.id}
+        categoryCode={category.owasp_rank}
+        exerciseId={exercise.id}
+        hints={hints ?? []}
+        scenarioConfig={exercise.scenario_config ?? {}}
+        criteria={criteria}
+        feedbackByOutcome={feedbackByOutcome}
+        initialCounters={initialCounters}
+        nav={nav}
+        isLastExercise={isLastExercise}
+      />
+    </PageShell>
   );
 }

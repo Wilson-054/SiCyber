@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/../utils/supabase/server";
 import { buildSequence, computeUnlockedKeys, itemKey } from "@/../utils/progress-lock";
 import { getCategoryQuizzes, getPassedQuizIds, type QuizGroup } from "@/../utils/Quiz/quiz";
+import { AlertBox, BackLink, Eyebrow, InfoBox, PageLead, PageShell, PageTitle, Pill } from "@/app/ui";
 
 export const revalidate = 3600;
 
@@ -199,117 +200,108 @@ export default async function CategoryPage({
   const hasError = !!errorMessage;
 
   return (
-    <main className="min-h-screen bg-[#0D1117] text-[#E6EDF3]">
-      <div className="mx-auto max-w-3xl px-6 py-16">
-        <Link
-          href="/materi"
-          className="mb-8 inline-flex items-center gap-1.5 font-mono text-xs uppercase tracking-wider text-[#8B949E] hover:text-[#F0883E]"
-        >
-          ← Semua kategori
-        </Link>
+    <PageShell>
+      <BackLink href="/materi">← Semua kategori</BackLink>
 
-        <header className="mb-10 border-b border-[#21262D] pb-8">
-          <p className="mb-2 font-mono text-xs uppercase tracking-[0.2em] text-[#F0883E]">
-            {category.owasp_rank}
-          </p>
-          <h1 className="text-3xl font-semibold tracking-tight">{category.name}</h1>
-          {category.description && (
-            <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#8B949E]">{category.description}</p>
-          )}
-        </header>
-
-        {hasError && (
-          <div className="mb-6 rounded-md border border-[#F0883E]/40 bg-[#F0883E]/10 px-4 py-3 text-sm text-[#F0883E]">
-            Gagal memuat sebagian konten: {errorMessage}
-          </div>
+      <header className="mb-10 border-b border-line pb-8">
+        <Eyebrow>{category.owasp_rank}</Eyebrow>
+        <PageTitle>{category.name}</PageTitle>
+        {category.description && (
+          <PageLead className="max-w-xl">{category.description}</PageLead>
         )}
+      </header>
 
-        {!hasError && items.length === 0 && (
-          <div className="rounded-md border border-[#21262D] bg-[#161B22] px-4 py-6 text-sm text-[#8B949E]">
-            Belum ada materi atau latihan untuk kategori ini.
-          </div>
-        )}
+      {hasError && (
+        <AlertBox className="mb-6">
+          Gagal memuat sebagian konten: {errorMessage}
+        </AlertBox>
+      )}
 
-        <div className="space-y-4">
-          {items.map((item, i) => {
-            const isPosttest = item.type === "posttest";
-            const isContent = item.type === "material" || item.type === "exercise";
+      {!hasError && items.length === 0 && (
+        <InfoBox>
+          Belum ada materi atau latihan untuk kategori ini.
+        </InfoBox>
+      )}
 
-            const content = (
-              <>
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="font-mono text-xs text-[#8B949E]">{String(i + 1).padStart(2, "0")}</span>
-                  <div className="flex items-center gap-2">
-                    {item.locked && (
-                      <span className="rounded-full border border-[#21262D] bg-[#0D1117] px-2 py-0.5 text-[11px] text-[#8B949E]">
-                        Terkunci
-                      </span>
-                    )}
-                    {item.completed && (
-                      <span className="rounded-full border border-[#238636]/40 bg-[#238636]/10 px-2 py-0.5 text-[11px] text-[#3FB950]">
-                        ✓ {isContent ? "Selesai" : "Lulus"}
-                      </span>
-                    )}
-                    {item.inProgress && (
-                      <span className="rounded-full border border-[#F0883E]/40 bg-[#F0883E]/10 px-2 py-0.5 text-[11px] text-[#F0883E]">
-                        Sedang dikerjakan
-                      </span>
-                    )}
-                    <span
-                      className={`rounded-full border px-2 py-0.5 text-[11px] uppercase tracking-wide ${
-                        item.type === "material"
-                          ? "border-[#21262D] text-[#8B949E]"
-                          : isPosttest
-                          ? "border-[#F0883E] bg-[#F0883E]/10 font-medium text-[#F0883E]"
-                          : "border-[#F0883E]/40 text-[#F0883E]"
-                      }`}
-                    >
-                      {TYPE_LABEL[item.type]}
-                    </span>
-                    {isPosttest && (
-                      <span className="rounded-full border border-[#3FB950]/40 bg-[#3FB950]/10 px-2 py-0.5 text-[11px] text-[#3FB950]">
-                        Sertifikat
-                      </span>
-                    )}
-                  </div>
+      <div className="space-y-4">
+        {items.map((item, i) => {
+          const isPosttest = item.type === "posttest";
+          const isContent = item.type === "material" || item.type === "exercise";
+
+          const content = (
+            <>
+              <div className="mb-2 flex items-center justify-between">
+                <span className="font-mono text-xs text-muted">{String(i + 1).padStart(2, "0")}</span>
+                <div className="flex items-center gap-2">
+                  {item.locked && (
+                    <Pill className="border-line bg-bg text-muted">
+                      Terkunci
+                    </Pill>
+                  )}
+                  {item.completed && (
+                    <Pill className="border-ok-strong/40 bg-ok-strong/10 text-ok">
+                      ✓ {isContent ? "Selesai" : "Lulus"}
+                    </Pill>
+                  )}
+                  {item.inProgress && (
+                    <Pill className="border-accent/40 bg-accent/10 text-accent">
+                      Sedang dikerjakan
+                    </Pill>
+                  )}
+                  <Pill
+                    className={`uppercase tracking-wide ${
+                      item.type === "material"
+                        ? "border-line text-muted"
+                        : isPosttest
+                        ? "border-accent bg-accent/10 font-medium text-accent"
+                        : "border-accent/40 text-accent"
+                    }`}
+                  >
+                    {TYPE_LABEL[item.type]}
+                  </Pill>
+                  {isPosttest && (
+                    <Pill className="border-ok/40 bg-ok/10 text-ok">
+                      Sertifikat
+                    </Pill>
+                  )}
                 </div>
-                <h2 className="mb-2 text-lg font-medium text-[#E6EDF3] group-hover:text-white">{item.title}</h2>
-                {item.locked ? (
-                  <p className="text-sm leading-relaxed text-[#8B949E]">
-                    Selesaikan item sebelumnya untuk membuka ini.
-                  </p>
-                ) : (
-                  item.excerpt && (
-                    <p className="line-clamp-2 text-sm leading-relaxed text-[#8B949E]">{item.excerpt}</p>
-                  )
-                )}
-              </>
-            );
+              </div>
+              <h2 className="mb-2 text-lg font-medium text-fg group-hover:text-white">{item.title}</h2>
+              {item.locked ? (
+                <p className="text-sm leading-relaxed text-muted">
+                  Selesaikan item sebelumnya untuk membuka ini.
+                </p>
+              ) : (
+                item.excerpt && (
+                  <p className="line-clamp-2 text-sm leading-relaxed text-muted">{item.excerpt}</p>
+                )
+              )}
+            </>
+          );
 
-            const baseBox = `block rounded-md border bg-[#161B22] px-5 py-5 ${
-              isPosttest ? "border-[#F0883E]/40" : "border-[#21262D]"
-            }`;
+          const baseBox = `block rounded-md border bg-surface px-5 py-5 ${
+            isPosttest ? "border-accent/40" : "border-line"
+          }`;
 
-            if (item.locked) {
-              return (
-                <div key={item.key} aria-disabled="true" className={`${baseBox} cursor-not-allowed opacity-60`}>
-                  {content}
-                </div>
-              );
-            }
-
+          if (item.locked) {
             return (
-              <Link
-                key={item.key}
-                href={item.href}
-                className={`group ${baseBox} transition-colors hover:border-[#F0883E]/50 hover:bg-[#1C2128]`}
-              >
+              <div key={item.key} aria-disabled="true" className={`${baseBox} cursor-not-allowed opacity-60`}>
                 {content}
-              </Link>
+              </div>
             );
-          })}
-        </div>
+          }
+
+          return (
+            <Link
+              key={item.key}
+              href={item.href}
+              className={`group ${baseBox} transition-colors hover:border-accent/50 hover:bg-surface-hover`}
+            >
+              {content}
+            </Link>
+          );
+        })}
       </div>
-    </main>
+    </PageShell>
   );
 }

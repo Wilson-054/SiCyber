@@ -5,8 +5,7 @@ import SimulationShell, { VizFrame } from "../SimulationShell";
 import { CookieIcon, LockIcon, PersonIcon, ShieldIcon } from "../icons";
 import { AMBER, BLUE, GREEN, RED, SOFT_RED, alpha, stagger } from "../theme";
 import type { BasePayload, BaseResult, BaseVariant, Rule, TourStep } from "../types";
-
-/* ---------------- Tipe data (bentuk config di database) ---------------- */
+import { Card } from "../../../../ui";
 
 type NodeState = "ok" | "fail" | "skip";
 type Line = { t: string; leak?: boolean };
@@ -101,23 +100,18 @@ export type FaultConfig = {
   labels?: Labels;
 };
 
-/* ---------------- Bahan bersama ----------------
-   Satu-satunya animasi: elemen muncul berurutan (.fx-in + at(i)). Tidak ada timer atau state. */
-
 type VizProps<T> = { payload: BasePayload; result: Result; data: T };
 
 const MUTED = "var(--color-muted)";
 const LINE = "var(--color-line-strong)";
 const SMALL = "text-xs text-muted";
 
-// Kecepatan: langkah bermakna (lambat) dan baris terminal (cepat). Kotak request HealthViz menghitung sendiri.
 const STEP_MS = 500;
 const LINE_MS = 150;
 const at = (i: number) => stagger(i, STEP_MS);
 const isBad = (r: Result) => r.outcome !== "neutralized";
 const tone = (bad: boolean) => (bad ? SOFT_RED : GREEN);
 
-// Kalimat penjelasan di bawah tiap visualisasi; ms = kapan mulai muncul.
 function Reason({ result, ms }: { result: Result; ms: number }) {
   return (
     <p className="fx-in text-sm leading-relaxed" style={{ color: tone(isBad(result)), animationDelay: `${ms}ms` }}>
@@ -126,7 +120,6 @@ function Reason({ result, ms }: { result: Result; ms: number }) {
   );
 }
 
-// Garis waktu vertikal: dipakai DecisionViz dan SessionViz.
 type TimelineItem = { color: string; marker: ReactNode; border?: string; body: ReactNode };
 
 function Timeline({ items }: { items: TimelineItem[] }) {
@@ -155,7 +148,6 @@ function Timeline({ items }: { items: TimelineItem[] }) {
   );
 }
 
-// Jendela terminal: dipakai ResponseViz dan ExposureViz.
 function Terminal({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="overflow-hidden rounded-lg border border-line-strong bg-bg">
@@ -170,7 +162,6 @@ function Terminal({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-// Baris keluaran; baris bertanda leak disorot merah.
 function LeakLines({ lines, startMs = 0 }: { lines: Line[]; startMs?: number }) {
   return (
     <>
@@ -192,7 +183,7 @@ function LeakLines({ lines, startMs = 0 }: { lines: Line[]; startMs?: number }) 
   );
 }
 
-/* ---------------- Visualisasi ---------------- */
+//Visualisasi
 
 const NODE: Record<NodeState, { color: string; mark: string; text: string }> = {
   ok: { color: GREEN, mark: "✓", text: "berfungsi" },
@@ -902,7 +893,7 @@ export default function FaultSimulation({ config }: { config: FaultConfig }) {
             <p className="mt-4 text-[11px] leading-relaxed text-muted">{L.disclaimer}</p>
           </VizFrame>
         ) : (
-          <div className="rounded-lg border border-line bg-surface p-4 text-sm text-muted">{L.missing}</div>
+          <Card className="p-4 text-sm text-muted">{L.missing}</Card>
         )
       }
     />

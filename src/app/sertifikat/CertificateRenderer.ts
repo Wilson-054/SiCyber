@@ -1,5 +1,6 @@
 import templateImage from "@/app/sertifikat/templates/sertifikat.png";
 import type { UserCertificate } from "@/../utils/certifications";
+import { COMPLETION_CERT_CODE } from "@/../utils/certificate-constants";
 
 const TEMPLATE_SRC = templateImage.src;
 
@@ -101,7 +102,9 @@ export async function renderCertificate(
   const centerX = canvas.width / 2;
 
   drawFittedText(ctx, name, centerX, LAYOUT.name, scale);
-  drawFittedText(ctx, `Kategori ${cert.code}: ${cert.title}`, centerX, LAYOUT.title, scale);
+  const titleText =
+    cert.code === COMPLETION_CERT_CODE ? cert.title : `Kategori ${cert.code}: ${cert.title}`;
+  drawFittedText(ctx, titleText, centerX, LAYOUT.title, scale);
   drawFittedText(ctx, `Diterbitkan pada ${formatIssuedDate(cert.issued_at)}`, centerX, LAYOUT.date, scale);
 }
 

@@ -4,16 +4,16 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import HintPanel from "@/../utils/Quiz/hint-panel";
 import SqliLoginSimulator from "./A05/Sql/sqli-login-simulator";
-import IdorProfileSimulator from "./A01/lab1/idor-profile-simulator";
+import InfoExposureSimulator from "./A01/lab1/info-exposure-simulator";
 import XxeSimulator from "./A02/xxe-simulator";
 import CsrfTransferSimulator from "./A01/lab2/CRSF-simulator-simulator";
 import SsrfUrlImportSimulator from "./A01/lab3/ssrf-url-import-simulator";
 import ReconsiderPrompt from "@/../utils/Quiz/ReconsiderPrompt";
+import ItemNav from "@/app/components/Materi/ItemNav";
+import type { ItemNavData } from "@/../utils/item-nav";
 import LogInjectionSimulator from "./A09/log-injection-simulator";
 import FileUploadSimulator from "./A06/file-upload-simulator";
 import SessionFixationLoginSimulator from "./A07/session-fixation-login-simulator";
-import CertificateAwardedModal from "@/app/components/Materi/CertificateAwardedModal";
-import type { AwardedCertification } from "@/../utils/certifications";
 import type { ProgressCounters } from "../Quiz/exercise-progress";
 import type { ExerciseCriteria } from "@/../utils/Quiz/types";
 import FailOpenSimulator from "./A10/fail-open-simulator";
@@ -33,6 +33,7 @@ type Counters = {
 };
 
 const REDIRECT_DELAY_SECONDS = 15;
+const HINT_POPUP_THRESHOLD = 3;
 
 function statusLabel(c: Counters): string {
   if (c.exercise_completed) return "Selesai";
@@ -49,6 +50,7 @@ export default function ExerciseWorkspace({
   criteria,
   feedbackByOutcome,
   initialCounters,
+  nav,
 }: {
   categoryId: string;
   categoryCode: string;
@@ -58,15 +60,14 @@ export default function ExerciseWorkspace({
   criteria: ExerciseCriteria;
   feedbackByOutcome: Record<"success" | "failure", Feedback | undefined>;
   initialCounters: Counters;
+  nav: ItemNavData;
   /** Tidak lagi dipakai: prompt kategori berikutnya hanya muncul setelah post test. */
   isLastExercise?: boolean;
 }) {
   const router = useRouter();
   const [counters, setCounters] = useState<Counters>(initialCounters);
-  const [showReconsider, setShowReconsider] = useState(false);
+  const [popup, setPopup] = useState<"attempts" | "hints" | null>(null);
   const [redirectSecondsLeft, setRedirectSecondsLeft] = useState<number | null>(null);
-  const [newCertifications, setNewCertifications] = useState<AwardedCertification[]>([]);
-  const [showCertModal, setShowCertModal] = useState(false);
 
   const mergeCounters = (c: ProgressCounters) => {
     setCounters((prev) => ({
@@ -80,14 +81,19 @@ export default function ExerciseWorkspace({
     const justCompleted = c.exercise_completed === true && !counters.exercise_completed;
     mergeCounters(c);
 
-    if (c.newCertifications && c.newCertifications.length > 0) {
-      setNewCertifications(c.newCertifications);
-      setShowCertModal(true);
-    }
-
     if (!justCompleted) return;
 
-    setShowReconsider(false);
+    setPopup(null);
+    // Selesai dengan banyak hint: tampilkan popup dulu, hitung mundur dimulai setelah ditutup.
+    if ((c.hints_used ?? 0) >= HINT_POPUP_THRESHOLD) {
+      setPopup("hints");
+      return;
+    }
+    setRedirectSecondsLeft(REDIRECT_DELAY_SECONDS);
+  };
+
+  const closeHintPopup = () => {
+    setPopup(null);
     setRedirectSecondsLeft(REDIRECT_DELAY_SECONDS);
   };
 
@@ -107,39 +113,48 @@ export default function ExerciseWorkspace({
     scenarioConfig,
     feedbackByOutcome,
     onCountersUpdate: handleCountersUpdate,
-    onReconsiderPrompt: () => setShowReconsider(true),
+    onReconsiderPrompt: () => setPopup("attempts"),
   };
 
   return (
     <div>
-      <div className="mb-6 flex flex-wrap gap-4 font-mono text-xs text-[#8B949E]">
+      <div className="mb-6 flex flex-wrap gap-4 font-mono text-xs text-muted">
         <span>Percobaan: {counters.attempts_count}</span>
         <span>Hint dipakai: {counters.hints_used}</span>
-        <span className="text-[#F0883E]">Status: {statusLabel(counters)}</span>
+        <span className="text-accent">Status: {statusLabel(counters)}</span>
       </div>
 
       {redirectSecondsLeft !== null && (
-        <div className="mb-6 flex items-center justify-between rounded-md border border-[#238636]/40 bg-[#238636]/10 px-5 py-4 text-sm text-[#3FB950]">
+        <div className="mb-6 flex items-center justify-between rounded-md border border-ok-strong/40 bg-ok-strong/10 px-5 py-4 text-sm text-ok">
           <span>
             Latihan selesai! Mengarahkan kembali ke daftar materi dalam {redirectSecondsLeft} detik...
           </span>
           <button
             onClick={() => setRedirectSecondsLeft(null)}
-            className="rounded border border-[#238636]/40 px-3 py-1 text-xs hover:bg-[#238636]/20"
+            className="rounded border border-ok-strong/40 px-3 py-1 text-xs hover:bg-ok-strong/20"
           >
             Batalkan
           </button>
         </div>
       )}
 
-      {showReconsider && (
-        <ReconsiderPrompt categoryCode={categoryCode} onDismiss={() => setShowReconsider(false)} />
+      {popup === "attempts" && (
+        <ReconsiderPrompt
+          title="Latihan ini sudah dicoba 5 kali"
+          message="Kamu sudah mencoba 5 kali dan belum berhasil. Sebaiknya pelajari lagi materi sebelumnya dengan lebih teliti, lalu kembali ke latihan ini dengan pemahaman yang lebih kuat."
+          categoryCode={categoryCode}
+          dismissLabel="Lanjut mencoba"
+          onDismiss={() => setPopup(null)}
+        />
       )}
 
-      {showCertModal && (
-        <CertificateAwardedModal
-          certifications={newCertifications}
-          onClose={() => setShowCertModal(false)}
+      {popup === "hints" && (
+        <ReconsiderPrompt
+          title="Latihan selesai dengan 3 hint"
+          message="Kamu berhasil menyelesaikan latihan ini, tapi memakai 3 hint. Coba pelajari lagi materi sebelumnya supaya konsepnya lebih melekat dan latihan berikutnya terasa lebih mudah."
+          categoryCode={categoryCode}
+          dismissLabel="Mengerti"
+          onDismiss={closeHintPopup}
         />
       )}
 
@@ -148,10 +163,7 @@ export default function ExerciseWorkspace({
         categoryId={categoryId}
         exerciseId={exerciseId}
         initialHintsUsed={initialCounters.hints_used}
-        onCountersUpdate={(c: ProgressCounters) => {
-          mergeCounters(c);
-          if (c.reconsiderPrompt) setShowReconsider(true);
-        }}
+        onCountersUpdate={mergeCounters}
       />
 
       {criteria.type === "sqli_login_bypass" && (
@@ -178,12 +190,18 @@ export default function ExerciseWorkspace({
       {criteria.type === "unrestricted_file_upload_simulation" && (
         <FileUploadSimulator {...simulatorProps} criteria={criteria} />
       )}
-      {criteria.type === "idor_profile_access" && (
-        <IdorProfileSimulator {...simulatorProps} criteria={criteria} />
+      {criteria.type === "info_exposure" && (
+        <InfoExposureSimulator {...simulatorProps} criteria={criteria} />
       )}
       {criteria.type === "csrf_fund_transfer" && (
         <CsrfTransferSimulator {...simulatorProps} criteria={criteria} />
       )}
+
+      <ItemNav
+        prev={nav.prev}
+        next={nav.next}
+        nextLocked={nav.nextLocked && !counters.exercise_completed}
+      />
     </div>
   );
 }

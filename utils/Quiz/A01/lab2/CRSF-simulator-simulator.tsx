@@ -2,6 +2,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { CodeBlock, CodeBox, Label, Panel, PrimaryButton, SectionTitle, StatusBox } from "@/app/ui";
 import { submitAttempt, type AttemptResult } from "@/../utils/Quiz/attempts";
 import type { CsrfTransferCriteria, CsrfTransferFailureReason } from "./CRSF-transfer-evaluator";
 import type { ProgressCounters } from "@/../utils/Quiz/exercise-progress";
@@ -29,8 +30,8 @@ const FAILURE_HINTS: Record<CsrfTransferFailureReason, string> = {
 // jadi nilai yang benar sesuai skenario (target_account_attacker & amount).
 function buildStarterPayload(criteria: CsrfTransferCriteria): string {
   return `<form id="csrf-form" action="https://${criteria.app_name.toLowerCase().replace(/\s+/g, "")}.example/transfer" method="POST">
-  <input type="hidden" name="to_account" value="GANTI_DENGAN_REKENING_TUJUAN">
-  <input type="hidden" name="amount" value="GANTI_DENGAN_JUMLAH">
+  <input type="hidden" name="to_account" value="">
+  <input type="hidden" name="amount" value="">
 </form>
 <script>
   document.getElementById('csrf-form').submit();
@@ -72,14 +73,12 @@ export default function CsrfTransferSimulator({
     : null;
 
   return (
-    <div className="mb-6 rounded-md border border-[#21262D] bg-[#161B22] p-6">
-      <p className="mb-1 font-mono text-xs uppercase tracking-wider text-[#8B949E]">Simulasi — bukan sistem nyata</p>
-      <h3 className="mb-4 text-lg font-medium text-[#E6EDF3]">{criteria.app_name} · Halaman Jahat Pihak Ketiga</h3>
-      <p className="mb-3 text-xs text-[#8B949E]">
-        Sesi korban di {criteria.app_name} masih aktif. Halaman di bawah sudah punya struktur dasarnya — kamu tinggal
-        ganti dua nilai placeholder supaya transfer dana ke rekening{" "}
-        <code className="text-[#F0883E]">{criteria.target_account_attacker}</code> sejumlah{" "}
-        <code className="text-[#F0883E]">{criteria.transfer_amount}</code> terkirim otomatis begitu korban membuka
+    <Panel>
+      <SectionTitle>{criteria.app_name}: Halaman Jahat Pihak Ketiga</SectionTitle>
+      <p className="mb-3 text-xs text-muted">
+        Sesi korban di {criteria.app_name} masih aktif, coba ransfer dana ke rekening{" "}
+        <code className="text-accent">{criteria.target_account_attacker}</code> sejumlah{" "}
+        <code className="text-accent">{criteria.transfer_amount}</code> terkirim otomatis begitu korban membuka
         halaman ini, tanpa perlu mengklik apapun.
       </p>
 
@@ -87,52 +86,51 @@ export default function CsrfTransferSimulator({
         value={payload}
         onChange={(e) => setPayload(e.target.value)}
         rows={8}
-        className="w-full rounded border border-[#21262D] bg-[#0D1117] px-3 py-2 font-mono text-xs text-[#C9D1D9] focus:border-[#F0883E]/50 focus:outline-none"
+        className="w-full rounded border border-line bg-bg px-3 py-2 font-mono text-xs text-fg-soft focus:border-accent/50 focus:outline-none"
       />
 
       <div className="mt-2 flex justify-end">
         <button
           onClick={() => setPayload(buildStarterPayload(criteria))}
-          className="text-xs text-[#8B949E] underline hover:text-[#C9D1D9]"
+          className="text-xs text-muted underline hover:text-fg-soft"
         >
           Reset ke template awal
         </button>
       </div>
 
-      <button
+      <PrimaryButton
+        size="sm"
+        type="button"
         onClick={submit}
         disabled={isPending || !payload.trim()}
-        className="mt-3 rounded bg-[#F0883E] px-4 py-2 text-sm font-medium text-[#0D1117] hover:bg-[#F0883E]/90 disabled:opacity-50"
+        className="mt-3 disabled:opacity-50"
       >
         {isPending ? "Menguji…" : "Simulasikan Korban Membuka Halaman Ini"}
-      </button>
+      </PrimaryButton>
 
       {lastResult && (
-        <div
-          className={`mt-4 rounded-md border px-4 py-3 text-sm ${
-            lastResult.success
-              ? "border-[#238636]/40 bg-[#238636]/10 text-[#3FB950]"
-              : "border-[#F85149]/40 bg-[#F85149]/10 text-[#F85149]"
-          }`}
+        <StatusBox
+          tone={lastResult.success ? "ok" : "danger"}
+          className={`mt-4 px-4 py-3 text-sm ${lastResult.success ? "text-ok" : "text-danger"}`}
         >
           <p className="font-medium">
             {activeFeedback?.notification_message ?? (lastResult.success ? "Berhasil." : "Belum berhasil.")}
           </p>
-          <p className="mt-2 text-[#C9D1D9]">{activeFeedback?.explanation}</p>
+          <p className="mt-2 text-fg-soft">{activeFeedback?.explanation}</p>
 
           {!lastResult.success && lastResult.reason !== "ok" && (
-            <div className="mt-3 rounded bg-[#0D1117] p-3 text-xs text-[#8B949E]">
+            <CodeBox>
               {FAILURE_HINTS[lastResult.reason]}
-            </div>
+            </CodeBox>
           )}
 
           {lastResult.success && activeFeedback?.implementation_notes && (
-            <pre className="mt-3 overflow-x-auto whitespace-pre-wrap rounded bg-[#0D1117] p-3 text-xs text-[#8B949E]">
+            <CodeBlock>
               {activeFeedback.implementation_notes}
-            </pre>
+            </CodeBlock>
           )}
-        </div>
+        </StatusBox>
       )}
-    </div>
+    </Panel>
   );
 }

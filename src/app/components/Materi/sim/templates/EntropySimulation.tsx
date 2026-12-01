@@ -1,11 +1,26 @@
 "use client";
 
-import { useMemo } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import SimulationShell, { VizFrame } from "../SimulationShell";
+import { useSeenOnce } from "../hooks";
 import { dots } from "../format";
-import { ACCENT, GREEN, RED, alpha, stagger } from "../theme";
+import {
+  ACCENT,
+  AMBER,
+  BLUE,
+  GREEN,
+  LINE,
+  MUTED,
+  RED,
+  TONE,
+  alpha,
+  cssVars,
+  delayed,
+  isBad,
+  stagger,
+} from "../theme";
 import type { BaseResult, BasePayload, Rule, Tag, TourStep } from "../types";
-import { DangerBadge } from "../../../../ui";
+import { Card, PanelHeader } from "../../../../ui";
 
 type VizKind = "window" | "predict" | "blind" | "lfsr" | "cycle" | "rows" | "race" | "blocks";
 type Payload = BasePayload & { viz?: VizKind };
@@ -53,7 +68,7 @@ const DEFAULT_LABELS = {
   gotLabel: "Yang berhasil dilakukan penyerang",
   noTape: "Skenario ini tidak meninggalkan jejak yang bisa diamati.",
   assumption:
-    "Angka dan nilai pada visualisasi ini ilustrasi untuk belajar, bukan hasil serangan nyata. Kecepatan tebakan diasumsikan {rate} per detik.",
+    "Angka dan nilai pada visualisasi ini ilustrasi. Kecepatan tebakan diasumsikan {rate} per detik.",
 };
 type Labels = Partial<typeof DEFAULT_LABELS>;
 
@@ -116,28 +131,95 @@ function hexOf(r: () => number, len: number): string {
   return s;
 }
 
-function BarRow({
-  label,
-  valueText,
-  widthPct,
-  color,
-  order = 0,
+const CAPTION = "text-sm leading-relaxed";
+const SMALL = "text-xs text-muted";
+const BAR_STEP = 120; // jeda antar baris batang (ms)
+
+/* Teks kesimpulan yang muncul belakangan. */
+function Caption({
+  tone = "text-fg-soft",
+  delay = 0,
+  children,
 }: {
-  label: string;
-  valueText: string;
-  widthPct: number;
-  color: string;
-  order?: number;
+  tone?: string;
+  delay?: number;
+  children: ReactNode;
 }) {
   return (
-    <div className="fx-in" style={stagger(order)}>
+    <p className={`${CAPTION} fx-in ${tone}`} style={delayed(delay)}>
+      {children}
+    </p>
+  );
+}
+
+/* Satu baris batang: dipakai ruang tebakan, siklus, dan balapan.
+   grow: skala awal batang (0 = tumbuh dari nol, 2 = mulai dua kali lebih lebar lalu menyusut).
+         Tanpa grow batang langsung tampil di lebar akhir.
+   tintFrom: warna awal yang berubah ke warna akhir (kelas `fill`) selama animasi.
+   valueDelay: nilai di kanan baru muncul setelah sekian ms sejak batang mulai. */
+function BarRow({
+  label,
+  labelClass = "text-muted",
+  value,
+  valueDelay,
+  widthPct,
+  fill,
+  grow,
+  tintFrom,
+  ms = 1000,
+  order = 0,
+  trackClass = "",
+  footer,
+}: {
+  label: ReactNode;
+  labelClass?: string;
+  value: string;
+  valueDelay?: number;
+  widthPct: number;
+  fill: string;
+  grow?: number;
+  tintFrom?: string;
+  ms?: number;
+  order?: number;
+  trackClass?: string;
+  footer?: ReactNode;
+}) {
+  const start = order * BAR_STEP;
+  const fillCls = ["h-full rounded", fill, grow !== undefined && "fx-grow", tintFrom && "fx-tint"]
+    .filter(Boolean)
+    .join(" ");
+
+  return (
+    <div className="fx-in" style={delayed(start)}>
       <div className="mb-1 flex items-baseline justify-between gap-3 text-xs">
-        <span className="text-muted">{label}</span>
-        <span className="font-mono text-fg">{valueText}</span>
+        <span className={labelClass}>{label}</span>
+        <span
+          className={`font-mono text-fg ${valueDelay !== undefined ? "fx-in" : ""}`}
+          style={valueDelay !== undefined ? delayed(start + valueDelay) : undefined}
+        >
+          {value}
+        </span>
       </div>
-      <div className="h-3 overflow-hidden rounded bg-bg">
-        <div className="h-full rounded" style={{ width: `${widthPct}%`, backgroundColor: color }} />
+      <div className={`h-3 overflow-hidden rounded bg-bg ${trackClass}`}>
+        <div
+          className={fillCls}
+          style={{
+            width: `${widthPct}%`,
+            ...cssVars({
+              "--grow-from": grow,
+              "--grow-ms": `${ms}ms`,
+              "--tint-ms": `${ms}ms`,
+              "--tint-from": tintFrom,
+            }),
+            ...delayed(start),
+          }}
+        />
       </div>
+      {footer && (
+        <div className="mt-1 flex justify-between text-[10px] text-muted" aria-hidden="true">
+          {footer}
+        </div>
+      )}
     </div>
   );
 }
@@ -160,8 +242,7 @@ function SpacePanel({
   const rem = result?.remaining;
   const claimed = result?.claimed;
   const rate = result?.rate ?? defaultRate;
-  const bad = result ? result.outcome !== "neutralized" : false;
-  const color = bad ? RED : GREEN;
+  const tone = isBad(result) ? TONE.bad : TONE.good;
   const pct = (b: number) => Math.min(100, Math.max(1.5, (b / maxBits) * 100));
 
   let summary = "";
@@ -173,12 +254,14 @@ function SpacePanel({
   }
 
   return (
-    <div className="flex h-full flex-col rounded-lg border border-line bg-surface">
-      <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5 text-xs text-muted">
+    <Card className="flex h-full flex-col">
+      <PanelHeader>
         <span className="font-medium text-fg">{L.spaceTitle}</span>
-        <DangerBadge>{payload.id.toUpperCase()}</DangerBadge>
+        <span className="rounded border border-line px-1.5 py-0.5 font-mono text-muted">
+          {payload.id.toUpperCase()}
+        </span>
         <span>{L.spaceHint}</span>
-      </div>
+      </PanelHeader>
 
       <div key={animKey} className="flex flex-1 flex-col justify-center gap-4 p-4">
         {!result ? (
@@ -191,16 +274,19 @@ function SpacePanel({
               {claimed !== undefined && (
                 <BarRow
                   label={L.claimedLabel}
-                  valueText={`${claimed} bit`}
+                  value={`${claimed} bit`}
                   widthPct={pct(claimed)}
-                  color="var(--color-muted)"
+                  fill="bg-muted"
                 />
               )}
+              {/* Batang mulai selebar klaim di atas kertas, lalu menyusut ke ukuran sebenarnya. */}
               <BarRow
                 label={L.remainingLabel}
-                valueText={`${rem} bit`}
+                value={`${rem} bit`}
                 widthPct={pct(rem)}
-                color={color}
+                fill={tone.bg}
+                grow={claimed !== undefined ? pct(claimed) / pct(rem) : 0}
+                tintFrom={claimed !== undefined ? MUTED : undefined}
                 order={1}
               />
               <div className="flex justify-between text-[10px] text-muted" aria-hidden="true">
@@ -210,7 +296,7 @@ function SpacePanel({
             </div>
             <p
               className="fx-in border-t border-line pt-3 text-sm leading-relaxed text-fg-soft"
-              style={stagger(2)}
+              style={delayed(1100)}
             >
               {summary}
             </p>
@@ -220,7 +306,7 @@ function SpacePanel({
           {L.assumption.replace("{rate}", fmtRate(defaultRate))}
         </p>
       </div>
-    </div>
+    </Card>
   );
 }
 
@@ -228,22 +314,19 @@ type VizProps = {
   variant: Variant;
   payload: Payload;
   result: Result | undefined;
-  animKey: string;
   L: Required<Labels>;
 };
 
-const CAPTION = "text-sm leading-relaxed";
-const SMALL = "text-xs text-muted";
-
-/* Semua visualisasi di bawah menampilkan keadaan akhir (hasil simulasi sudah selesai).
-   Bagian-bagiannya muncul berurutan lewat .fx-in + stagger(); tidak ada timer atau state animasi. */
+/* ---- window: ruang meredup, kursor menyapu jendela yang nyata ---- */
 
 const GRID = 120;
+const SWEEP_MS = 40; // waktu kursor per sel
+const CELL_FROM = alpha(ACCENT, 25);
 
 function SeedWindow({ variant, payload, result }: VizProps) {
   const rem = result?.remaining ?? 0;
   const claimed = result?.claimed;
-  const bad = result ? result.outcome !== "neutralized" : false;
+  const bad = isBad(result);
   const shrunk = claimed !== undefined && rem < claimed;
   // k = lebar jendela yang benar-benar harus dicoba.
   const k =
@@ -253,8 +336,9 @@ function SeedWindow({ variant, payload, result }: VizProps) {
         ? Math.max(2, Math.min(GRID, Math.round((GRID * rem) / (claimed as number))))
         : GRID;
   const target = bad ? (k === 1 ? 0 : hashStr(variant.id + payload.id) % k) : -1;
-  // Penyapu berhenti di nilai yang benar (rentan), atau tak pernah sampai (aman).
+  // Kursor berhenti di nilai yang benar (rentan), atau tak pernah sampai (aman).
   const cursor = bad ? target : Math.min(k - 1, 30);
+  const sweepEnd = (cursor + 1) * SWEEP_MS;
 
   let status: string;
   if (bad && rem <= 0) status = "Tidak ada yang perlu dicoba. Nilainya langsung dihitung atau dicocokkan.";
@@ -263,42 +347,46 @@ function SeedWindow({ variant, payload, result }: VizProps) {
 
   return (
     <div className="space-y-3">
-      <div className="grid gap-1" style={{ gridTemplateColumns: "repeat(12, minmax(0, 1fr))" }} aria-hidden="true">
+      <div className="grid grid-cols-12 gap-1" aria-hidden="true">
         {Array.from({ length: GRID }, (_, i) => {
-          const inWin = i < k;
-          const isHit = bad && i === target;
-          const isCursor = !bad && i === cursor;
-          const swept = i < cursor && inWin;
-          let bg = "var(--color-line)";
-          if (inWin) bg = alpha(ACCENT, 25);
-          if (swept) bg = alpha("var(--color-muted)", 50);
-          if (isCursor) bg = ACCENT;
-          if (isHit) bg = RED;
+          let cls: string;
+          let delay: number | null = null;
+          if (i >= k) {
+            cls = "bg-line opacity-40 scale-75";
+            delay = i * 6;
+          } else if (bad && i === target) {
+            cls = "bg-danger scale-125";
+            delay = i * SWEEP_MS;
+          } else if (!bad && i === cursor) {
+            cls = "bg-accent";
+            delay = i * SWEEP_MS;
+          } else if (i < cursor) {
+            cls = "bg-muted/50";
+            delay = i * SWEEP_MS;
+          } else {
+            cls = "bg-accent/25";
+          }
           return (
             <span
               key={i}
-              className="fx-in aspect-square rounded-sm"
-              style={{
-                backgroundColor: bg,
-                opacity: inWin ? 1 : 0.12,
-                transform: !inWin ? "scale(0.6)" : isHit ? "scale(1.25)" : "scale(1)",
-                ...stagger(i, 5),
-              }}
+              className={`aspect-square rounded-sm ${cls} ${delay !== null ? "fx-tint" : ""}`}
+              style={delay !== null ? { ...cssVars({ "--tint-from": CELL_FROM }), ...delayed(delay) } : undefined}
             />
           );
         })}
       </div>
-      <p className={`${CAPTION} fx-in text-fg-soft`} style={stagger(GRID, 5)}>
-        {status}
-      </p>
+      <Caption delay={sweepEnd + 200}>{status}</Caption>
     </div>
   );
 }
 
+/* ---- predict / blind: token sistem di samping tebakan penyerang ---- */
+
 const TOKEN_ROWS = 7;
+const TOKEN_STEP = 450;
 
 function TokenStream({ variant, payload, result, mode }: VizProps & { mode: "predict" | "blind" }) {
-  const bad = result ? result.outcome !== "neutralized" : false;
+  const bad = isBad(result);
   const observe = mode === "blind" ? 0 : 3; // jumlah token pertama yang hanya diamati
   const rows = useMemo(() => {
     const r = rng(hashStr(variant.id + payload.id));
@@ -319,30 +407,30 @@ function TokenStream({ variant, payload, result, mode }: VizProps & { mode: "pre
         {rows.map((row, i) => {
           const observing = i < observe;
           const hit = mode === "predict" && bad && !observing;
+          const tone = hit ? TONE.bad : TONE.good;
           const guess = observing ? "mengamati..." : hit ? row.victim : row.other;
-          const tint = hit ? RED : GREEN;
           return (
             <div key={i} className="contents">
+              {/* Tiga tahap per baris: token sistem, tebakan, lalu cocok/meleset. */}
               <span
                 className="fx-in rounded border border-line-strong bg-bg px-2 py-1 text-fg-soft"
-                style={stagger(i, 200)}
+                style={stagger(i, TOKEN_STEP)}
               >
                 {row.victim}
               </span>
               <span
-                className="fx-in rounded border px-2 py-1"
-                style={{
-                  borderColor: observing ? "var(--color-line-strong)" : alpha(tint, 40),
-                  backgroundColor: observing ? "var(--color-bg)" : alpha(tint, 9),
-                  color: observing ? "var(--color-muted)" : hit ? "var(--color-danger-soft)" : GREEN,
-                  ...stagger(i, 200),
-                }}
+                className={`fx-in rounded border px-2 py-1 ${
+                  observing ? "border-line-strong bg-bg text-muted" : tone.chip
+                }`}
+                style={stagger(i, TOKEN_STEP, 200)}
               >
                 {guess}
               </span>
               <span
-                className="fx-in flex items-center font-sans text-[11px]"
-                style={{ color: tint, visibility: observing ? "hidden" : "visible", ...stagger(i, 200) }}
+                className={`fx-in flex items-center font-sans text-[11px] ${tone.text} ${
+                  observing ? "invisible" : ""
+                }`}
+                style={stagger(i, TOKEN_STEP, 400)}
               >
                 {hit ? "cocok" : "meleset"}
               </span>
@@ -350,12 +438,12 @@ function TokenStream({ variant, payload, result, mode }: VizProps & { mode: "pre
           );
         })}
       </div>
-      <p className={`${CAPTION} fx-in text-fg-soft`} style={stagger(TOKEN_ROWS, 200)}>
-        {status}
-      </p>
+      <Caption delay={TOKEN_ROWS * TOKEN_STEP}>{status}</Caption>
     </div>
   );
 }
+
+/* ---- lfsr: shift register sungguhan, dan penyerang yang menirunya ---- */
 
 function hexToBits(hex: string, bits: number): number[] {
   const h = hex.replace(/^0x/i, "");
@@ -421,60 +509,88 @@ function buildLfsrSim(gen: Gen | undefined, seedKey: string): LfsrSim {
   return { bits, taps, hidden: !model, real: realStates, outs, clones, preds, total };
 }
 
-function Cells({
-  values,
-  taps,
-  cols,
-  order = 0,
-}: {
-  values: (number | null)[];
-  taps?: number[];
-  cols: number;
-  order?: number;
-}) {
+/* Penghitung langkah untuk LFSR, satu-satunya animasi yang memakai timer.
+   Baru jalan setelah `active`, berhenti sendiri di `max`, dan bila gerakan dikurangi
+   langsung loncat ke langkah terakhir. */
+function useClock(active: boolean, ms: number, max: number): number {
+  const [n, setN] = useState(0);
+
+  useEffect(() => {
+    if (!active) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const id = requestAnimationFrame(() => setN(max));
+      return () => cancelAnimationFrame(id);
+    }
+    let step = 0;
+    const id = setInterval(() => {
+      step += 1;
+      setN(step);
+      if (step >= max) clearInterval(id);
+    }, ms);
+    return () => clearInterval(id);
+  }, [active, ms, max]);
+
+  return n;
+}
+
+// Dibungkus memo: tiap langkah hanya sel yang nilainya berubah yang digambar ulang.
+const Cell = memo(function Cell({ v, tap }: { v: number | null; tap: boolean }) {
+  const fill =
+    v === null
+      ? "border-transparent bg-line"
+      : v === 1
+        ? "border-transparent bg-accent"
+        : "border-line-strong bg-bg";
+  return <span className={`aspect-square rounded-[3px] border ${fill} ${tap ? "ring-[1.5px] ring-info" : ""}`} />;
+});
+
+function Cells({ values, taps, cols }: { values: (number | null)[]; taps?: number[]; cols: number }) {
   return (
     <div
-      className="fx-in grid gap-[3px]"
-      style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, ...stagger(order) }}
+      className="grid gap-[3px]"
+      style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
       aria-hidden="true"
     >
       {values.map((v, i) => (
-        <span
-          key={i}
-          className="aspect-square rounded-[3px]"
-          style={{
-            backgroundColor: v === null ? "var(--color-line)" : v === 1 ? ACCENT : "var(--color-bg)",
-            border: v === 0 ? "1px solid var(--color-line-strong)" : "1px solid transparent",
-            boxShadow: taps && taps.includes(i) ? "0 0 0 1.5px var(--color-info)" : "none",
-          }}
-        />
+        <Cell key={i} v={v} tap={!!taps?.includes(i)} />
       ))}
     </div>
   );
 }
 
-// Keadaan akhir LFSR: register tiruan sudah terkunci dan prediksi sudah diperiksa.
 function LfsrView({ variant, payload }: VizProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [seen] = useSeenOnce(ref);
   const sim = useMemo(
     () => buildLfsrSim(variant.gen, variant.id + payload.id),
     [variant.gen, variant.id, payload.id],
   );
+  const n = useClock(seen, sim.bits > 32 ? 70 : 150, sim.total);
   const cols = sim.bits > 32 ? 32 : sim.bits;
+  const locked = n >= sim.bits;
 
-  const realCells: (number | null)[] = sim.hidden ? [] : (sim.real[sim.total] ?? sim.real[0]);
-  const cloneCells: (number | null)[] = sim.clones[sim.total] ?? Array(sim.bits).fill(null);
-  const stream = sim.outs.slice(1, sim.total + 1).slice(-32);
+  const realCells: (number | null)[] = sim.hidden ? [] : (sim.real[n] ?? sim.real[0]);
+  const cloneCells: (number | null)[] = locked
+    ? (sim.clones[n] ?? Array(sim.bits).fill(null))
+    : Array.from({ length: sim.bits }, (_, i) => (i < n ? sim.outs[i + 1] : null));
+
+  const stream = sim.outs.slice(1, n + 1).slice(-32);
   const marks: boolean[] = [];
-  for (let t = sim.bits + 1; t <= sim.total; t++) marks.push(sim.preds[t] === sim.outs[t]);
+  for (let t = sim.bits + 1; t <= n; t++) marks.push(sim.preds[t] === sim.outs[t]);
   const okCount = marks.filter(Boolean).length;
   const bad = !sim.hidden;
 
-  const status = sim.hidden
-    ? `Register tiruan terkunci, tetapi hanya ${okCount} dari ${marks.length} prediksi yang cocok. Pembangkitnya bukan LFSR, jadi modelnya salah.`
-    : `Register tiruan terkunci. ${okCount} dari ${marks.length} prediksi cocok, karena rumusnya linear dan bisa disalin.`;
+  let status = "Pembangkit berjalan satu langkah demi satu langkah.";
+  if (n > 0 && !locked) status = "Penyerang mencatat bit keluaran dan mengisi register tiruannya.";
+  if (locked && marks.length > 0) {
+    status = sim.hidden
+      ? `Register tiruan terkunci, tetapi hanya ${okCount} dari ${marks.length} prediksi yang cocok. Pembangkitnya bukan LFSR, jadi modelnya salah.`
+      : `Register tiruan terkunci. ${okCount} dari ${marks.length} prediksi cocok, karena rumusnya linear dan bisa disalin.`;
+  }
+  const statusTone = locked && marks.length > 0 ? (bad ? TONE.bad.soft : TONE.good.text) : "text-fg-soft";
 
   return (
-    <div className="space-y-3">
+    <div ref={ref} className="space-y-3">
       <div>
         <p className={`mb-1.5 ${SMALL}`}>
           {sim.hidden
@@ -482,7 +598,7 @@ function LfsrView({ variant, payload }: VizProps) {
             : `Register pembangkit (${sim.bits} bit, kotak biru = titik umpan balik)`}
         </p>
         {sim.hidden ? (
-          <div className="fx-in rounded border border-dashed border-line-strong bg-bg px-3 py-2 font-mono text-xs text-muted">
+          <div className="rounded border border-dashed border-line-strong bg-bg px-3 py-2 font-mono text-xs text-muted">
             seed rahasia + penghitung, dihash setiap langkah
           </div>
         ) : (
@@ -490,18 +606,15 @@ function LfsrView({ variant, payload }: VizProps) {
         )}
       </div>
 
-      <div className="fx-in" style={stagger(1)}>
+      <div>
         <p className={`mb-1.5 ${SMALL}`}>Bit keluaran yang diamati</p>
         <div className="flex min-h-5 flex-wrap gap-[3px]" aria-hidden="true">
           {stream.map((b, i) => (
             <span
               key={i}
-              className="flex h-5 w-4 items-center justify-center rounded-[3px] font-mono text-[10px]"
-              style={{
-                backgroundColor: b === 1 ? alpha(ACCENT, 20) : "var(--color-bg)",
-                color: b === 1 ? ACCENT : "var(--color-muted)",
-                border: "1px solid var(--color-line-strong)",
-              }}
+              className={`flex h-5 w-4 items-center justify-center rounded-[3px] border border-line-strong font-mono text-[10px] ${
+                b === 1 ? "bg-accent/20 text-accent" : "bg-bg text-muted"
+              }`}
             >
               {b}
             </span>
@@ -510,40 +623,35 @@ function LfsrView({ variant, payload }: VizProps) {
       </div>
 
       <div>
-        <p className={`mb-1.5 ${SMALL}`}>Register tiruan penyerang (terkunci)</p>
-        <Cells values={cloneCells} cols={cols} order={2} />
+        <p className={`mb-1.5 ${SMALL}`}>Register tiruan penyerang{locked ? " (terkunci)" : ""}</p>
+        <Cells values={cloneCells} cols={cols} />
       </div>
 
       {marks.length > 0 && (
-        <div className="fx-in flex flex-wrap items-center gap-[3px]" style={stagger(3)} aria-hidden="true">
+        <div className="flex flex-wrap items-center gap-[3px]" aria-hidden="true">
           <span className={`mr-1 ${SMALL}`}>Prediksi:</span>
           {marks.slice(-20).map((ok, i) => (
             <span
               key={i}
-              className="flex h-5 w-5 items-center justify-center rounded-[3px] text-[11px]"
-              style={{ backgroundColor: alpha(ok ? RED : GREEN, 13), color: ok ? RED : GREEN }}
+              className={`flex h-5 w-5 items-center justify-center rounded-[3px] text-[11px] ${
+                ok ? "bg-danger/10 text-danger" : "bg-ok/10 text-ok"
+              }`}
             >
               {ok ? "✓" : "✗"}
             </span>
           ))}
         </div>
       )}
-      <p
-        className={`${CAPTION} fx-in`}
-        style={{
-          color: marks.length > 0 ? (bad ? "var(--color-danger-soft)" : GREEN) : "var(--color-fg-soft)",
-          ...stagger(4),
-        }}
-      >
-        {status}
-      </p>
+      <p className={`${CAPTION} ${statusTone}`}>{status}</p>
     </div>
   );
 }
 
-const CYCLE_FALLBACK_STEPS = 1e10; // tanda "sudah sangat banyak langkah" untuk siklus yang terlalu besar
+/* ---- cycle: register pendek kehabisan keadaan lalu mengulang ---- */
 
-// Keadaan akhir: siklus ditemukan (bar penuh) atau terlalu besar untuk ditemukan (bar nyaris kosong).
+const CYCLE_FALLBACK_STEPS = 1e10; // tanda "sudah sangat banyak langkah" untuk siklus yang terlalu besar
+const CYCLE_MS = 2800;
+
 function CycleView({ variant }: VizProps) {
   const gen = variant.gen;
   const period = useMemo(() => {
@@ -570,33 +678,35 @@ function CycleView({ variant }: VizProps) {
 
   return (
     <div className="space-y-3">
-      <div className="fx-in">
-        <div className="mb-1 flex items-baseline justify-between gap-3 text-xs">
-          <span className="text-muted">Langkah yang sudah dijalankan</span>
-          <span className="font-mono text-fg">{dots(steps)}</span>
-        </div>
-        <div className="h-3 overflow-hidden rounded bg-bg">
-          <div
-            className="h-full rounded"
-            style={{ width: `${period ? 100 : 1.5}%`, backgroundColor: period ? RED : GREEN }}
-          />
-        </div>
-        <div className="mt-1 flex justify-between text-[10px] text-muted" aria-hidden="true">
-          <span>0</span>
-          <span>{period ? `${dots(period)} langkah` : `2^${bits} langkah`}</span>
-        </div>
-      </div>
-      <p
-        className={`${CAPTION} fx-in`}
-        style={{ color: period ? "var(--color-danger-soft)" : GREEN, ...stagger(1) }}
-      >
+      {/* Siklus ketemu: batang penuh, oranye berubah merah. Terlalu besar: batang nyaris kosong. */}
+      <BarRow
+        label="Langkah yang sudah dijalankan"
+        value={dots(steps)}
+        valueDelay={period ? CYCLE_MS : undefined}
+        widthPct={period ? 100 : 1.5}
+        fill={period ? TONE.bad.bg : TONE.good.bg}
+        grow={0}
+        tintFrom={period ? ACCENT : undefined}
+        ms={period ? CYCLE_MS : 800}
+        footer={
+          <>
+            <span>0</span>
+            <span>{period ? `${dots(period)} langkah` : `2^${bits} langkah`}</span>
+          </>
+        }
+      />
+      <Caption tone={period ? TONE.bad.soft : TONE.good.text} delay={period ? CYCLE_MS : BAR_STEP}>
         {period
           ? `Keadaan awal ${seed} muncul lagi setelah ${dots(period)} langkah. Urutan mulai berulang, jadi seluruh urutan bisa dipelajari dari satu siklus.`
           : `Siklusnya sekitar 2^${bits} langkah. Setelah ${dots(steps)} langkah pun belum ada tanda pengulangan, dan tidak akan pernah ada dalam waktu yang masuk akal.`}
-      </p>
+      </Caption>
     </div>
   );
 }
+
+/* ---- rows: percobaan yang sama diulang, apakah hasilnya identik? ---- */
+
+const ROW_STEP = 450;
 
 function RowsView({ result, L }: VizProps) {
   const tape = result?.tape;
@@ -608,9 +718,8 @@ function RowsView({ result, L }: VizProps) {
     return i >= 0 ? s.slice(i + 2) : s;
   });
   const identical = parts.every((p) => p === parts[0]);
-  const bad = result ? result.outcome !== "neutralized" : false;
-  const verdictColor = identical ? "var(--color-danger-soft)" : GREEN;
-  const gotTint = bad ? RED : GREEN;
+  const verdict = identical ? TONE.bad : TONE.good;
+  const got = isBad(result) ? TONE.bad : TONE.good;
 
   return (
     <div className="space-y-3">
@@ -620,27 +729,20 @@ function RowsView({ result, L }: VizProps) {
           {seen.map((s, i) => (
             <span
               key={i}
-              className="fx-in min-w-0 max-w-full self-start break-all rounded border bg-bg px-2 py-1 font-mono text-xs"
-              style={{ borderColor: alpha(identical ? RED : GREEN, 40), color: verdictColor, ...stagger(i, 200) }}
+              className={`fx-in min-w-0 max-w-full self-start break-all rounded border px-2 py-1 font-mono text-xs ${verdict.chip}`}
+              style={stagger(i, ROW_STEP)}
             >
               {s}
             </span>
           ))}
         </div>
       </div>
-      <p className={`${CAPTION} fx-in`} style={{ color: verdictColor, ...stagger(seen.length, 200) }}>
+      <Caption tone={verdict.soft} delay={seen.length * ROW_STEP}>
         {identical ? "Hasilnya identik." : "Hasilnya berbeda."}
-      </p>
-      <div className="fx-in" style={stagger(seen.length + 1, 200)}>
+      </Caption>
+      <div className="fx-in" style={delayed((seen.length + 1) * ROW_STEP)}>
         <p className={`mb-1.5 ${SMALL}`}>{L.gotLabel}</p>
-        <span
-          className="inline-block max-w-full break-words rounded border px-2 py-1 font-mono text-xs"
-          style={{
-            borderColor: alpha(gotTint, 40),
-            backgroundColor: alpha(gotTint, 9),
-            color: bad ? "var(--color-danger-soft)" : GREEN,
-          }}
-        >
+        <span className={`inline-block max-w-full break-words rounded border px-2 py-1 font-mono text-xs ${got.chip}`}>
           {tape.got}
         </span>
       </div>
@@ -648,18 +750,25 @@ function RowsView({ result, L }: VizProps) {
   );
 }
 
-const WORDLIST = Math.pow(2, 20);
+/* ---- race: daftar kata yang sama melawan tiga cara menyimpan password ---- */
+
+const WORDLIST = Math.pow(2, 20); // sekitar satu juta password umum
 const LANES = [
-  { id: "md5", label: "MD5 tanpa salt", rate: 1e10, color: RED },
-  { id: "sha256", label: "SHA-256 tanpa salt", rate: 1e9, color: "var(--color-warn)" },
-  { id: "argon2", label: "Argon2 dengan salt", rate: 100, color: GREEN },
+  { id: "md5", label: "MD5 tanpa salt", rate: 1e10, fill: "bg-danger" },
+  { id: "sha256", label: "SHA-256 tanpa salt", rate: 1e9, fill: "bg-warn" },
+  { id: "argon2", label: "Argon2 dengan salt", rate: 100, fill: "bg-ok" },
 ];
 
-// Panjang batang = waktu untuk menghabiskan daftar, dalam skala logaritmik (selaras dengan keterangan di bawahnya).
-const lanePct = (rate: number) => {
-  const logScale = (r: number) => 1 + Math.log10(WORDLIST / r / 1e-4);
-  return (logScale(rate) / logScale(LANES[LANES.length - 1].rate)) * 100;
-};
+/* Satu skala untuk panjang batang dan durasinya: waktu menghabiskan daftar, dalam skala logaritmik.
+   Batang yang lebih lama lebih panjang dan jalan lebih lama, jadi tampak seperti balapan. */
+const logScale = (rate: number) => 1 + Math.log10(WORDLIST / rate / 1e-4);
+const MAX_SCALE = logScale(LANES[LANES.length - 1].rate);
+const LANE_VIEW = LANES.map((l) => ({
+  ...l,
+  pct: (logScale(l.rate) / MAX_SCALE) * 100,
+  ms: Math.round(180 + 520 * logScale(l.rate)),
+}));
+const RACE_END = Math.max(...LANE_VIEW.map((l) => l.ms)) + LANE_VIEW.length * BAR_STEP;
 
 function RaceView({ result }: VizProps) {
   const mine = result?.viz?.lane;
@@ -669,37 +778,33 @@ function RaceView({ result }: VizProps) {
         Daftar yang sama berisi sekitar satu juta password umum dicoba ke tiga cara penyimpanan.
       </p>
       <div className="space-y-3">
-        {LANES.map((l, i) => {
+        {LANE_VIEW.map((l, i) => {
           const isMine = mine === l.id;
           return (
-            <div key={l.id} className="fx-in" style={stagger(i, 200)}>
-              <div className="mb-1 flex items-baseline justify-between gap-3 text-xs">
-                <span className={isMine ? "text-accent" : "text-muted"}>
-                  {l.label}
-                  {isMine ? " (dipakai varian ini)" : ""}
-                </span>
-                <span className="font-mono text-fg">{fmtTime(WORDLIST / l.rate)}</span>
-              </div>
-              <div
-                className="h-3 overflow-hidden rounded bg-bg"
-                style={isMine ? { boxShadow: `0 0 0 1px ${alpha(ACCENT, 53)}` } : undefined}
-              >
-                <div
-                  className="h-full rounded"
-                  style={{ width: `${lanePct(l.rate)}%`, backgroundColor: l.color }}
-                />
-              </div>
-            </div>
+            <BarRow
+              key={l.id}
+              label={`${l.label}${isMine ? " (dipakai varian ini)" : ""}`}
+              labelClass={isMine ? "text-accent" : "text-muted"}
+              value={fmtTime(WORDLIST / l.rate)}
+              valueDelay={l.ms}
+              widthPct={l.pct}
+              fill={l.fill}
+              grow={0}
+              ms={l.ms}
+              order={i}
+              trackClass={isMine ? "ring-1 ring-accent/50" : ""}
+            />
           );
         })}
       </div>
-      <p className={`${CAPTION} fx-in text-fg-soft`} style={stagger(LANES.length, 200)}>
-        Selisih waktunya diperlihatkan dalam skala logaritmik. Hash cepat selesai hampir seketika,
-        sedangkan hashing adaptif dengan salt membuat tiap tebakan mahal.
-      </p>
+      <Caption delay={RACE_END}>
+       Visualisasi selisih waktu
+      </Caption>
     </div>
   );
 }
+
+/* ---- blocks: apakah bentuk data bertahan setelah dienkripsi? ---- */
 
 const LOCK = [
   "..####..",
@@ -711,21 +816,13 @@ const LOCK = [
   "###..###",
   "########",
 ];
-// Dua warna terakhir sebelum "muted" tidak ada di token tema; khusus untuk membedakan blok terenkripsi.
-const PALETTE = [
-  "var(--color-info)",
-  "var(--color-warn)",
-  "var(--color-ok)",
-  "var(--color-danger)",
-  "#BC8CFF",
-  "#39C5CF",
-  "var(--color-accent)",
-  "var(--color-muted)",
-];
+// Ungu dan sian tidak ada di token tema; khusus untuk membedakan blok terenkripsi.
+const PALETTE = [BLUE, AMBER, GREEN, RED, "#BC8CFF", "#39C5CF", ACCENT, MUTED];
+const CELL_STEP = 35;
 
 function BlocksView({ variant, payload, result }: VizProps) {
   const mode = result?.viz?.mode ?? "ecb";
-  const bad = result ? result.outcome !== "neutralized" : false;
+  const bad = isBad(result);
 
   const cells = useMemo(() => {
     const out: { plain: boolean; color: string }[] = [];
@@ -735,29 +832,36 @@ function BlocksView({ variant, payload, result }: VizProps) {
         let color: string;
         if (mode === "gcm") color = PALETTE[hashStr(`${variant.id}${payload.id}${r}${c}`) % PALETTE.length];
         else if (mode === "xor") color = PALETTE[(hashStr(`${plain ? 1 : 0}:${c % 3}`) + 2) % PALETTE.length];
-        else color = plain ? "var(--color-info)" : "var(--color-warn)";
+        else color = plain ? BLUE : AMBER;
         out.push({ plain, color });
       }
     }
     return out;
   }, [mode, variant.id, payload.id]);
 
-  const grid = (encrypted: boolean, order: number) => (
-    <div
-      className="fx-in grid w-full max-w-[9rem] gap-[2px]"
-      style={{ gridTemplateColumns: "repeat(8, minmax(0, 1fr))", ...stagger(order) }}
-      aria-hidden="true"
-    >
-      {cells.map((cell, i) => (
-        <span
-          key={i}
-          className="aspect-square rounded-[2px]"
-          style={{
-            backgroundColor: encrypted ? cell.color : cell.plain ? "var(--color-fg)" : "var(--color-bg)",
-            border: encrypted || cell.plain ? "1px solid transparent" : "1px solid var(--color-line-strong)",
-          }}
-        />
-      ))}
+  const grid = (encrypted: boolean) => (
+    <div className="grid w-full max-w-[9rem] grid-cols-8 gap-[2px]" aria-hidden="true">
+      {cells.map((cell, i) =>
+        encrypted ? (
+          // Sel terenkripsi terisi satu per satu: dari abu ke warna akhirnya.
+          <span
+            key={i}
+            className="fx-tint aspect-square rounded-[2px] border border-transparent"
+            style={{
+              backgroundColor: cell.color,
+              ...cssVars({ "--tint-from": LINE }),
+              ...stagger(i, CELL_STEP, 300),
+            }}
+          />
+        ) : (
+          <span
+            key={i}
+            className={`aspect-square rounded-[2px] border ${
+              cell.plain ? "border-transparent bg-fg" : "border-line-strong bg-bg"
+            }`}
+          />
+        ),
+      )}
     </div>
   );
 
@@ -766,24 +870,21 @@ function BlocksView({ variant, payload, result }: VizProps) {
       <div className="flex flex-wrap items-center gap-4">
         <div>
           <p className={`mb-1.5 ${SMALL}`}>Data asli</p>
-          {grid(false, 0)}
+          {grid(false)}
         </div>
         <span className="text-muted" aria-hidden="true">
           →
         </span>
         <div>
           <p className={`mb-1.5 ${SMALL}`}>Setelah dienkripsi</p>
-          {grid(true, 1)}
+          {grid(true)}
         </div>
       </div>
-      <p
-        className={`${CAPTION} fx-in`}
-        style={{ color: bad ? "var(--color-danger-soft)" : GREEN, ...stagger(2) }}
-      >
+      <Caption tone={bad ? TONE.bad.soft : TONE.good.text} delay={300 + cells.length * CELL_STEP}>
         {bad
           ? "Bentuk data asli masih terlihat, tanpa perlu kunci. Blok yang sama menghasilkan hasil yang sama."
           : "Tidak ada bentuk yang terlihat. Blok yang sama menghasilkan hasil yang berbeda."}
-      </p>
+      </Caption>
     </div>
   );
 }
@@ -808,7 +909,7 @@ function VizBody({ kind, props }: { kind: VizKind; props: VizProps }) {
   }
 }
 
-function VizPanel(props: VizProps & { onReplay: () => void }) {
+function VizPanel(props: VizProps & { animKey: string; onReplay: () => void }) {
   const { payload, result, animKey, L, onReplay } = props;
   const kind: VizKind = payload.viz ?? (result?.remaining !== undefined ? "window" : "rows");
 

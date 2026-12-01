@@ -1,11 +1,3 @@
-// Save as: utils/Quiz/A07/lab2/session-fixation-login-evaluator.ts
-
-// Simulasi WSTG session-fixation test, dengan pengecoh di tiap titik
-// keputusan: peserta harus MENGENALI cookie sesi di antara cookie lain
-// (bukan langsung diberi tahu), MENYUSUN sendiri link yang menanamkan ID
-// itu lewat parameter URL, lalu MEMILIH LAGI cookie yang benar di sisi
-// korban. Evaluator memverifikasi setiap langkah, bukan cuma nilai akhir,
-// supaya asal klik/tebak di langkah manapun tidak ikut lolos.
 
 export type CookieEntry = { name: string; value: string };
 
@@ -111,7 +103,6 @@ export function evaluateSessionFixationLoginAttempt(
     return { success: false, reason: "session_id_mismatch" };
   }
 
-  // --- Verifikasi akhir terhadap kebenaran dasar (ground truth) ----------
   if (input.finalCookieValue !== criteria.anonymous_session_id) {
     return { success: false, reason: "session_id_mismatch" };
   }

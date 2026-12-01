@@ -1,12 +1,13 @@
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/../utils/supabase/server";
 import { getQuizAccess } from "@/../utils/progress-lock";
+import { getItemNav } from "@/../utils/item-nav";
 import {
   computeAttemptStatus,
+  loadAttempts,
   passingScore,
-  QUIZ_DURATION_MS,
 } from "@/../utils/Quiz/quiz";
+import { BackLink, InfoBox, PageHeader, PageLead, PageShell, PageTitle } from "@/app/ui";
 import QuizClient from "./quiz-client";
 
 export default async function QuizPage({
@@ -17,12 +18,11 @@ export default async function QuizPage({
   const { code, quizId } = await params;
   const supabase = await createClient();
 
-  const { data: category, error: categoryError } = await supabase
+  const { data: category } = await supabase
     .from("categories")
     .select("id, owasp_rank, name")
     .eq("owasp_rank", code.trim().toUpperCase())
     .maybeSingle();
-  if (categoryError) throw new Error(`Gagal memuat kategori: ${categoryError.message}`);
   if (!category) notFound();
 
   const {
@@ -30,24 +30,17 @@ export default async function QuizPage({
   } = await supabase.auth.getUser();
 
   const backLink = (
-    <Link
-      href={`/materi/${category.owasp_rank}`}
-      className="mb-8 inline-flex items-center gap-1.5 font-mono text-xs uppercase tracking-wider text-[#8B949E] hover:text-[#F0883E]"
-    >
-      ← {category.name}
-    </Link>
+    <BackLink href={`/materi/${category.owasp_rank}`}>← {category.name}</BackLink>
   );
 
   if (!user) {
     return (
-      <main className="min-h-screen bg-[#0D1117] text-[#E6EDF3]">
-        <div className="mx-auto max-w-3xl px-6 py-16">
-          {backLink}
-          <div className="rounded-md border border-[#21262D] bg-[#161B22] px-4 py-6 text-sm text-[#8B949E]">
-            Masuk dulu untuk mengerjakan kuis. Hasil dan progresmu tersimpan di akunmu.
-          </div>
-        </div>
-      </main>
+      <PageShell>
+        {backLink}
+        <InfoBox>
+          Masuk dulu untuk mengerjakan kuis. Hasil dan progresmu tersimpan di akunmu.
+        </InfoBox>
+      </PageShell>
     );
   }
 
@@ -58,54 +51,55 @@ export default async function QuizPage({
   const { quiz, passed } = access;
   const issuesCertificate = quiz.kind === "posttest";
 
-  const [{ count }, { data: attempts }] = await Promise.all([
+  const [{ count }, attempts, nav] = await Promise.all([
     supabase.from("quiz_questions").select("id", { count: "exact", head: true }).eq("quiz_id", quiz.id),
-    supabase
-      .from("quiz_results")
-      .select("created_at, submitted_at, expires_at")
-      .eq("user_id", user.id)
-      .eq("quiz_id", quiz.id),
+    loadAttempts(supabase, user.id, quiz.id),
+    getItemNav(supabase, {
+      categoryId: category.id,
+      rank: category.owasp_rank,
+      current: { type: issuesCertificate ? "posttest" : "quiz", id: quiz.id },
+      userId: user.id,
+    }),
   ]);
 
-  const rows = attempts ?? [];
   const status = computeAttemptStatus(
-    rows.map((a) => a.created_at as string),
+    attempts.map((a) => a.created_at),
     quiz.maxAttempts
   );
   const nowMs = Date.now();
-  const hasOpenAttempt = rows.some(
-    (a) => !a.submitted_at && a.expires_at && new Date(a.expires_at as string).getTime() > nowMs
+  const hasOpenAttempt = attempts.some(
+    (a) => !a.submitted_at && a.expires_at && new Date(a.expires_at).getTime() > nowMs
   );
 
   const questionCount = count ?? 0;
 
   return (
-    <main className="min-h-screen bg-[#0D1117] text-[#E6EDF3]">
-      <div className="mx-auto max-w-3xl px-6 py-16">
-        {backLink}
+    <PageShell>
+      {backLink}
 
-        <header className="mb-8 border-b border-[#21262D] pb-6">
-          <h1 className="text-3xl font-semibold tracking-tight">{quiz.title}</h1>
-          <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#8B949E]">
-            {quiz.description ??
-              (issuesCertificate
-                ? `Lulus kuis ini untuk mendapatkan sertifikat kategori ${category.name}.`
-                : `Kuis kategori ${category.name}.`)}
-          </p>
-        </header>
+      <PageHeader>
+        <PageTitle>{quiz.title}</PageTitle>
+        <PageLead className="max-w-xl">
+          {quiz.description ??
+            (issuesCertificate
+              ? `Lulus kuis ini untuk mendapatkan sertifikat kategori ${category.name}.`
+              : `Kuis kategori ${category.name}.`)}
+        </PageLead>
+      </PageHeader>
 
-        <QuizClient
-          quizId={quiz.id}
-          categoryCode={category.owasp_rank}
-          questionCount={questionCount}
-          durationMinutes={Math.round(QUIZ_DURATION_MS / 60000)}
-          passMark={passingScore(questionCount)}
-          initialStatus={status}
-          initialHasOpenAttempt={hasOpenAttempt}
-          alreadyPassed={passed}
-          issuesCertificate={issuesCertificate}
-        />
-      </div>
-    </main>
+      <QuizClient
+        quizId={quiz.id}
+        categoryCode={category.owasp_rank}
+        categoryName={category.name}
+        questionCount={questionCount}
+        durationMinutes={quiz.durationMinutes}
+        passMark={passingScore(questionCount)}
+        initialStatus={status}
+        initialHasOpenAttempt={hasOpenAttempt}
+        alreadyPassed={passed}
+        issuesCertificate={issuesCertificate}
+        nav={nav}
+      />
+    </PageShell>
   );
 }

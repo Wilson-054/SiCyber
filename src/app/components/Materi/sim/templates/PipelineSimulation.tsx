@@ -6,7 +6,7 @@ import { splitLabel } from "../format";
 import { LockIcon } from "../icons";
 import { OUTCOME, stagger, type OutcomeStyle } from "../theme";
 import type { BaseResult, BasePayload, Rule, Tag, TourStep } from "../types";
-import { DangerBadge } from "../../../../ui";
+import { Card, DangerBadge, GhostButton, PanelHeader, PayloadChip } from "../../../../ui";
 
 type Stage = { id: string; label: string; icon?: string };
 type Result = BaseResult & { stoppedAt: string | null };
@@ -107,9 +107,6 @@ function StageIcon({ kind, x, y, color }: { kind: string; x: number; y: number; 
   );
 }
 
-const CHIP =
-  "min-w-0 break-all rounded border border-danger/40 bg-danger/10 px-2 py-1 font-mono text-xs text-danger-soft";
-
 function QueryView({
   variant,
   payload,
@@ -139,20 +136,20 @@ function QueryView({
   const tray = blockedEarly && (
     <div className="fx-in flex min-h-9 items-center gap-2">
       <span className="shrink-0 text-xs text-muted">Input penyerang</span>
-      <span className={CHIP}>{payload.raw}</span>
+      <PayloadChip className="break-all">{payload.raw}</PayloadChip>
       <span className="inline-block h-7 w-3 shrink-0 rounded bg-ok" aria-hidden="true" />
     </div>
   );
 
   return (
-    <div className="flex h-full flex-col rounded-lg border border-line bg-surface">
-      <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5 text-xs text-muted">
+    <Card className="flex h-full flex-col">
+      <PanelHeader>
         <span className="font-medium text-fg">Query yang dirakit</span>
         <DangerBadge>
           {payload.id.toUpperCase()}
         </DangerBadge>
         <span>ketuk payload lain untuk mengganti</span>
-      </div>
+      </PanelHeader>
 
       <div key={animKey} className="flex flex-1 flex-col justify-center gap-3 p-4">
         {tray}
@@ -182,7 +179,7 @@ function QueryView({
                 Dikirim terpisah sebagai data. Tidak pernah menjadi bagian dari perintah.
               </p>
               <div className="fx-in flex min-h-9 items-center" style={stagger(1, 300)}>
-                <span className={CHIP}>{payload.raw}</span>
+                <PayloadChip className="break-all">{payload.raw}</PayloadChip>
               </div>
             </div>
           </>
@@ -205,7 +202,7 @@ function QueryView({
           <p className="border-t border-line pt-3 text-sm leading-relaxed text-fg-soft">{q.note}</p>
         )}
       </div>
-    </div>
+    </Card>
   );
 }
 
@@ -235,16 +232,10 @@ function LanesPanel({
   const H = TOP + payloads.length * LANE_H + 6;
 
   return (
-    <div className="min-w-0 rounded-lg border border-line bg-surface p-4">
+    <Card className="min-w-0 p-4">
       <div className="mb-2 flex items-center justify-between">
         <span className="text-sm font-medium text-fg">{L.journey}</span>
-        <button
-          type="button"
-          onClick={ctx.replay}
-          className="rounded border border-line px-3 py-2 text-xs text-muted transition-colors hover:border-accent hover:text-accent"
-        >
-          Putar ulang
-        </button>
+        <GhostButton onClick={ctx.replay}>Putar ulang</GhostButton>
       </div>
 
       <svg
@@ -389,7 +380,7 @@ function LanesPanel({
           );
         })}
       </svg>
-    </div>
+    </Card>
   );
 }
 

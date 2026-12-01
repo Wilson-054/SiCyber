@@ -32,28 +32,28 @@ export default function HintPanel({
   };
 
   return (
-    <div className="mb-6 rounded-md border border-[#21262D] bg-[#161B22] p-5">
+    <div className="mb-6 rounded-md border border-line bg-surface p-5">
       <div className="mb-3 flex items-center justify-between">
-        <h3 className="font-mono text-xs uppercase tracking-wider text-[#8B949E]">
+        <h3 className="font-mono text-xs uppercase tracking-wider text-muted">
           Hint ({revealedCount}/{hints.length})
         </h3>
         {revealedCount < hints.length && (
           <button
             onClick={revealNext}
             disabled={isPending}
-            className="rounded border border-[#21262D] px-3 py-1 text-xs text-[#F0883E] hover:border-[#F0883E]/50 disabled:opacity-50"
+            className="rounded border border-line px-3 py-1 text-xs text-accent hover:border-accent/50 disabled:opacity-50"
           >
             {isPending ? "Memuat…" : "Tampilkan hint berikutnya"}
           </button>
         )}
       </div>
 
-      {revealedCount === 0 && <p className="text-sm text-[#8B949E]">Belum ada hint yang ditampilkan.</p>}
+      {revealedCount === 0 && <p className="text-sm text-muted">Belum ada hint yang ditampilkan.</p>}
 
       <ol className="space-y-2">
         {hints.slice(0, revealedCount).map((h) => (
-          <li key={h.id} className="rounded bg-[#0D1117] px-3 py-2 text-sm text-[#C9D1D9]">
-            <span className="mr-2 font-mono text-xs text-[#F0883E]">#{h.hint_order}</span>
+          <li key={h.id} className="rounded bg-bg px-3 py-2 text-sm text-fg-soft">
+            <span className="mr-2 font-mono text-xs text-accent">#{h.hint_order}</span>
             {h.content}
           </li>
         ))}

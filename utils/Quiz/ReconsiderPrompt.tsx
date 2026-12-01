@@ -1,36 +1,49 @@
-// Save as: app/components/Exercise/ReconsiderPrompt.tsx
+// Save as: utils/Quiz/ReconsiderPrompt.tsx
 "use client";
 
 import Link from "next/link";
+import ModalDialog from "@/app/components/ui/ModalDialog";
 
 export default function ReconsiderPrompt({
+  title,
+  message,
   categoryCode,
+  dismissLabel = "Lanjut mencoba",
   onDismiss,
 }: {
+  title: string;
+  message: string;
   categoryCode: string;
+  dismissLabel?: string;
   onDismiss: () => void;
 }) {
   return (
-    <div className="mb-6 rounded-md border border-[#F0883E]/40 bg-[#F0883E]/10 px-5 py-4">
-      <p className="text-sm font-medium text-[#F0883E]">Sepertinya latihan ini cukup menantang.</p>
-      <p className="mt-1 text-sm text-[#C9D1D9]">
-        Kamu sudah memakai beberapa hint atau gagal beberapa kali berturut-turut. Mau meninjau ulang materinya dulu,
-        atau tetap lanjut mencoba?
-      </p>
-      <div className="mt-3 flex gap-3">
-        <Link
-          href={`/materi/${categoryCode}`}
-          className="rounded border border-[#21262D] px-3 py-1.5 text-xs text-[#E6EDF3] hover:border-[#F0883E]/50"
-        >
-          Tinjau materi
-        </Link>
-        <button
-          onClick={onDismiss}
-          className="rounded border border-[#21262D] px-3 py-1.5 text-xs text-[#8B949E] hover:border-[#F0883E]/50"
-        >
-          Lanjut mencoba
-        </button>
+    <ModalDialog onClose={onDismiss} labelledBy="reconsider-title">
+      <div className="rounded-2xl border border-line bg-bg p-6 shadow-xl">
+        <p className="font-mono text-xs uppercase tracking-widest text-accent">Saran belajar</p>
+
+        <h2 id="reconsider-title" className="mt-2 text-lg font-semibold text-fg">
+          {title}
+        </h2>
+
+        <p className="mt-3 text-sm leading-relaxed text-muted">{message}</p>
+
+        <div className="mt-6 flex flex-col gap-2">
+          <Link
+            href={`/materi/${categoryCode}`}
+            className="rounded-md bg-accent py-3 text-center text-sm font-medium text-bg transition-colors hover:bg-accent/90"
+          >
+            Tinjau materi
+          </Link>
+          <button
+            type="button"
+            onClick={onDismiss}
+            className="rounded-md border border-line py-3 text-sm text-fg-soft transition-colors hover:border-accent hover:text-accent"
+          >
+            {dismissLabel}
+          </button>
+        </div>
       </div>
-    </div>
+    </ModalDialog>
   );
 }

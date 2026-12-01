@@ -1,13 +1,11 @@
 "use server";
 
 import { createClient } from "@/../utils/supabase/server";
-import type { AwardedCertification } from "@/../utils/certifications";
 import { assertItemUnlocked } from "@/../utils/progress-lock";
 
-// Prompt "reconsider" muncul setiap kelipatan 3 percobaan gagal (3, 6, 9, ...)
-// selama latihan belum berhasil. Ubah menjadi `attempts === N` jika hanya
-// ingin tampil sekali.
-const RECONSIDER_EVERY_N_ATTEMPTS = 3;
+// Popup "reconsider" muncul satu kali, tepat pada percobaan gagal ke-5
+// selama latihan belum berhasil.
+const RECONSIDER_AT_ATTEMPT = 5;
 
 type ProgressRow = {
   hints_used: number;
@@ -17,10 +15,6 @@ type ProgressRow = {
 
 export type ProgressCounters = ProgressRow & {
   reconsiderPrompt: boolean;
-  // Dipertahankan hanya supaya ExerciseWorkspace yang masih membacanya tidak
-  // error. Sertifikat sekarang hanya terbit setelah lulus post-test, jadi
-  // nilainya selalu kosong dari file ini.
-  newCertifications?: AwardedCertification[];
 };
 
 type RawRow = {
@@ -41,7 +35,7 @@ function normalize(row: RawRow): ProgressRow {
 }
 
 function shouldShowReconsiderPrompt(attempts: number, completed: boolean): boolean {
-  return !completed && attempts > 0 && attempts % RECONSIDER_EVERY_N_ATTEMPTS === 0;
+  return !completed && attempts === RECONSIDER_AT_ATTEMPT;
 }
 
 async function getOrCreateProgressRow(
@@ -140,6 +134,5 @@ export async function recordAttempt(
     ...counters,
     reconsiderPrompt:
       !success && shouldShowReconsiderPrompt(counters.attempts_count, counters.exercise_completed),
-    newCertifications: [],
   };
 }

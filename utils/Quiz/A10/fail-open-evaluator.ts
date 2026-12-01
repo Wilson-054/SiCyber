@@ -1,21 +1,3 @@
-// Save as: utils/Quiz/A10/lab1/fail-open-evaluator.ts
-
-// Simulasi CWE-636 (Not Failing Securely / "Failing Open"). Dua komponen
-// terpisah memeriksa ID dokumen yang sama:
-//
-// - Lapisan DATA (pencarian dokumen): PEMAAF terhadap bentuk ID — huruf
-//   besar/kecil, spasi di mana saja, tanda baca di akhir, dan %20 semua
-//   dianggap sama setelah dinormalisasi.
-// - Lapisan OTORISASI (authz service): KETAT — memeriksa string APA
-//   ADANYA, karakter demi karakter, terhadap ID resmi dokumen itu.
-//
-// Begitu ID yang diketik menyimpang sedikit saja dari bentuk resminya,
-// lapisan data tetap menemukan dokumennya (karena memaafkan), tapi lapisan
-// otorisasi tidak mengenali bentuk itu dan ERROR. Karena kode aplikasi
-// fail-open, error itu diperlakukan sebagai izin diberikan — meski
-// dokumen yang terbuka persis sama dengan yang tadinya ditolak secara
-// normal. Peserta memicu error ini sendiri lewat eksperimen mengubah
-// bentuk ID, bukan lewat tombol simulasi terpisah.
 
 export type DocumentEntry = {
   id: string;
@@ -30,8 +12,6 @@ export type FailOpenAuthzCriteria = {
   feature_context: string;
   endpoint: string;
   logged_in_as: string;
-  // Seluruh dokumen tampil terbuka di UI (tidak ada ID rahasia yang perlu
-  // ditebak) — masing-masing berlabel jelas allowed/denied.
   documents: DocumentEntry[];
 };
 
@@ -50,16 +30,11 @@ export type FailOpenAttemptResult = {
   reason: FailOpenFailureReason | "ok";
   authzStatus: AuthzStatus;
   appDecision: AppDecision;
-  // true kalau layanan otorisasi gagal memproses permintaan ini sama
-  // sekali (dipakai UI untuk menampilkan banner error yang mencolok,
-  // terpisah dari status ALLOW/DENY biasa).
   serviceErrored: boolean;
   documentTitle?: string;
   documentContent?: string;
 };
 
-// Lapisan data: pemaaf. Huruf besar/kecil diabaikan, semua spasi (termasuk
-// %20 yang didekode) dibuang, dan tanda baca umum di ujung string dibuang.
 function normalizeForLookup(raw: string): string {
   return raw
     .trim()
@@ -96,8 +71,6 @@ export function evaluateFailOpenAttempt(
     };
   }
 
-  // Lapisan otorisasi memeriksa string APA ADANYA, tanpa normalisasi sama
-  // sekali — begitu berbeda satu karakter pun dari ID resmi, ia error.
   const exactMatch = rawInput === doc.id;
 
   if (exactMatch) {
@@ -122,8 +95,6 @@ export function evaluateFailOpenAttempt(
     };
   }
 
-  // ID menyimpang dari bentuk resmi -> lapisan otorisasi error -> fail-open
-  // tetap memberi akses, terlepas dari status aslinya.
   if (doc.authz_result === "allowed") {
     return {
       success: false,

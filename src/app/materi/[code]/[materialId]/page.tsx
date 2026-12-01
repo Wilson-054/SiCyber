@@ -14,6 +14,7 @@ import { getCategoryQuizzes, type QuizGroup } from "@/../utils/Quiz/quiz";
 import MarkCompleteButton from "@/app/components/Materi/MarkCompleteButton";
 import SimulationEmbedLazy from "@/app/components/Materi/SimulationEmbedLazy";
 import type { SimulationRow } from "@/app/components/Materi/SimulationEmbed";
+import { BackLink, PageHeader, PageShell, PageTitle } from "@/app/ui";
 
 export const revalidate = 3600;
 
@@ -28,33 +29,33 @@ type NavItem = { label: string; title: string; href: string };
 
 const markdownComponents = {
   h2: (props: React.ComponentProps<"h2">) => (
-    <h2 className="mb-3 mt-8 text-xl font-semibold text-[#E6EDF3]" {...props} />
+    <h2 className="mb-3 mt-8 text-xl font-semibold text-fg" {...props} />
   ),
   h3: (props: React.ComponentProps<"h3">) => (
-    <h3 className="mb-2 mt-6 text-lg font-medium text-[#E6EDF3]" {...props} />
+    <h3 className="mb-2 mt-6 text-lg font-medium text-fg" {...props} />
   ),
   p: (props: React.ComponentProps<"p">) => (
-    <p className="mb-4 text-sm leading-relaxed text-[#C9D1D9]" {...props} />
+    <p className="mb-4 text-sm leading-relaxed text-fg-soft" {...props} />
   ),
   ul: (props: React.ComponentProps<"ul">) => (
-    <ul className="mb-4 ml-5 list-disc space-y-1.5 text-sm text-[#C9D1D9]" {...props} />
+    <ul className="mb-4 ml-5 list-disc space-y-1.5 text-sm text-fg-soft" {...props} />
   ),
   ol: (props: React.ComponentProps<"ol">) => (
-    <ol className="mb-4 ml-5 list-decimal space-y-1.5 text-sm text-[#C9D1D9]" {...props} />
+    <ol className="mb-4 ml-5 list-decimal space-y-1.5 text-sm text-fg-soft" {...props} />
   ),
   li: (props: React.ComponentProps<"li">) => <li className="pl-1" {...props} />,
   strong: (props: React.ComponentProps<"strong">) => (
-    <strong className="font-semibold text-[#E6EDF3]" {...props} />
+    <strong className="font-semibold text-fg" {...props} />
   ),
   a: (props: React.ComponentProps<"a">) => (
-    <a className="text-[#F0883E] underline underline-offset-2" {...props} />
+    <a className="text-accent underline underline-offset-2" {...props} />
   ),
   code: (props: React.ComponentProps<"code">) => (
-    <code className="rounded bg-[#161B22] px-1.5 py-0.5 font-mono text-xs text-[#F0883E]" {...props} />
+    <code className="rounded bg-surface px-1.5 py-0.5 font-mono text-xs text-accent" {...props} />
   ),
   pre: (props: React.ComponentProps<"pre">) => (
     <pre
-      className="mb-4 overflow-x-auto rounded-md border border-[#21262D] bg-[#161B22] p-4 text-xs leading-relaxed"
+      className="mb-4 overflow-x-auto rounded-md border border-line bg-surface p-4 text-xs leading-relaxed"
       {...props}
     />
   ),
@@ -197,67 +198,60 @@ export default async function MaterialDetailPage({
   }
 
   return (
-    <main className="min-h-screen bg-[#0D1117] text-[#E6EDF3]">
-      <div className="mx-auto max-w-3xl px-6 py-16">
-        <Link
-          href={`/materi/${rank}`}
-          className="mb-8 inline-flex items-center gap-1.5 font-mono text-xs uppercase tracking-wider text-[#8B949E] hover:text-[#F0883E]"
-        >
-          ← {category.name}
-        </Link>
+    <PageShell>
+      <BackLink href={`/materi/${rank}`}>← {category.name}</BackLink>
 
-        <header className="mb-8 border-b border-[#21262D] pb-6">
-          <h1 className="text-3xl font-semibold tracking-tight">{material.title}</h1>
-        </header>
+      <PageHeader>
+        <PageTitle>{material.title}</PageTitle>
+      </PageHeader>
 
-        <article>
-          <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
-            {material.content}
-          </ReactMarkdown>
-        </article>
+      <article>
+        <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+          {material.content}
+        </ReactMarkdown>
+      </article>
 
-        <div className="mt-10 flex items-center justify-between gap-4 border-t border-[#21262D] pt-6">
-          {prev ? (
-            <Link
-              href={prev.href}
-              className="max-w-[30%] truncate font-mono text-xs text-[#8B949E] hover:text-[#F0883E]"
+      <div className="mt-10 flex items-center justify-between gap-4 border-t border-line pt-6">
+        {prev ? (
+          <Link
+            href={prev.href}
+            className="max-w-[30%] truncate font-mono text-xs text-muted hover:text-accent"
+          >
+            ← {prev.label}: {prev.title}
+          </Link>
+        ) : (
+          <span />
+        )}
+
+        <MarkCompleteButton
+          materialId={material.id}
+          categoryId={category.id}
+          categoryCode={rank}
+          initialCompleted={alreadyCompleted}
+          isLastMaterial={isLastInCategory}
+        />
+
+        {next ? (
+          nextLocked ? (
+            <span
+              aria-disabled="true"
+              title="Selesaikan item ini terlebih dahulu untuk membuka berikutnya."
+              className="max-w-[30%] cursor-not-allowed truncate text-right font-mono text-xs text-muted opacity-50"
             >
-              ← {prev.label}: {prev.title}
+              {next.label}: {next.title}
+            </span>
+          ) : (
+            <Link
+              href={next.href}
+              className="max-w-[30%] truncate text-right font-mono text-xs text-muted hover:text-accent"
+            >
+              {next.label}: {next.title} →
             </Link>
-          ) : (
-            <span />
-          )}
-
-          <MarkCompleteButton
-            materialId={material.id}
-            categoryId={category.id}
-            categoryCode={rank}
-            initialCompleted={alreadyCompleted}
-            isLastMaterial={isLastInCategory}
-          />
-
-          {next ? (
-            nextLocked ? (
-              <span
-                aria-disabled="true"
-                title="Selesaikan item ini terlebih dahulu untuk membuka berikutnya."
-                className="max-w-[30%] cursor-not-allowed truncate text-right font-mono text-xs text-[#8B949E] opacity-50"
-              >
-                {next.label}: {next.title}
-              </span>
-            ) : (
-              <Link
-                href={next.href}
-                className="max-w-[30%] truncate text-right font-mono text-xs text-[#8B949E] hover:text-[#F0883E]"
-              >
-                {next.label}: {next.title} →
-              </Link>
-            )
-          ) : (
-            <span />
-          )}
-        </div>
+          )
+        ) : (
+          <span />
+        )}
       </div>
-    </main>
+    </PageShell>
   );
 }

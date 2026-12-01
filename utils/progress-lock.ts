@@ -193,6 +193,7 @@ export async function getQuizAccess(
 ): Promise<QuizAccess> {
   const quiz = await getQuizById(supabase, quizId);
   if (!quiz || (quiz.kind !== "quiz" && quiz.kind !== "posttest")) return { status: "not_found" };
+  if (!quiz.category_id) return { status: "not_found" };
 
   const state = await getCategorySequenceState(supabase, userId, quiz.category_id);
   const isPosttest = quiz.kind === "posttest";

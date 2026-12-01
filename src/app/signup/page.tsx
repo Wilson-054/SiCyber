@@ -1,7 +1,7 @@
-
 import Link from "next/link";
 import { signup } from "@/app/auth/actions";
 import { MIN_PASSWORD_LENGTH } from "@/../utils/auth-rules";
+import { AlertBox, Eyebrow, FieldLabel, PrimaryButton, TextInput } from "../ui";
 
 export default async function SignupPage({
   searchParams,
@@ -11,100 +11,66 @@ export default async function SignupPage({
   const { error } = await searchParams;
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#0D1117] px-6 text-[#E6EDF3]">
+    <main className="flex min-h-screen items-center justify-center bg-bg px-6 text-fg">
       <div className="w-full max-w-sm">
-        <p className="mb-2 font-mono text-xs uppercase tracking-[0.2em] text-[#F0883E]">
-          Buat Akun
-        </p>
+        <Eyebrow>Buat Akun</Eyebrow>
         <h1 className="mb-8 text-2xl font-semibold tracking-tight">
           Mulai belajar keamanan aplikasi web
         </h1>
 
-        {error && (
-          <div className="mb-6 rounded-md border border-[#F0883E]/40 bg-[#F0883E]/10 px-4 py-3 text-sm text-[#F0883E]">
-            {error}
-          </div>
-        )}
+        {error && <AlertBox className="mb-6">{error}</AlertBox>}
 
         <form action={signup} className="space-y-4">
           <div>
-            <label
-              htmlFor="username"
-              className="mb-1.5 block text-xs uppercase tracking-wide text-[#8B949E]"
-            >
-              Username
-            </label>
-            <input
+            <FieldLabel htmlFor="username">Username</FieldLabel>
+            <TextInput
               id="username"
               name="username"
               type="text"
               required
               autoComplete="username"
-              className="w-full rounded-md border border-[#21262D] bg-[#161B22] px-3 py-2 text-sm text-[#E6EDF3] outline-none focus:border-[#F0883E]"
             />
           </div>
           <div>
-            <label
-              htmlFor="email"
-              className="mb-1.5 block text-xs uppercase tracking-wide text-[#8B949E]"
-            >
-              Email
-            </label>
-            <input
+            <FieldLabel htmlFor="email">Email</FieldLabel>
+            <TextInput
               id="email"
               name="email"
               type="email"
               required
               autoComplete="email"
-              className="w-full rounded-md border border-[#21262D] bg-[#161B22] px-3 py-2 text-sm text-[#E6EDF3] outline-none focus:border-[#F0883E]"
             />
           </div>
           <div>
-            <label
-              htmlFor="password"
-              className="mb-1.5 block text-xs uppercase tracking-wide text-[#8B949E]"
-            >
-              Password
-            </label>
-            <input
+            <FieldLabel htmlFor="password">Password</FieldLabel>
+            <TextInput
               id="password"
               name="password"
               type="password"
               required
               minLength={MIN_PASSWORD_LENGTH}
               autoComplete="new-password"
-              className="w-full rounded-md border border-[#21262D] bg-[#161B22] px-3 py-2 text-sm text-[#E6EDF3] outline-none focus:border-[#F0883E]"
             />
-            <p className="mt-1 text-xs text-[#8B949E]">Minimal {MIN_PASSWORD_LENGTH} karakter.</p>
+            <p className="mt-1 text-xs text-muted">Minimal {MIN_PASSWORD_LENGTH} karakter.</p>
           </div>
-<div>
-  <label
-    htmlFor="confirm"
-    className="mb-1.5 block text-xs uppercase tracking-wide text-[#8B949E]"
-  >
-    Konfirmasi Password
-  </label>
-  <input
-    id="confirm"
-    name="confirm"
-    type="password"
-    required
-    minLength={MIN_PASSWORD_LENGTH}
-    autoComplete="new-password"
-    className="w-full rounded-md border border-[#21262D] bg-[#161B22] px-3 py-2 text-sm text-[#E6EDF3] outline-none focus:border-[#F0883E]"
-  />
-</div>
-          <button
-            type="submit"
-            className="w-full rounded-md bg-[#F0883E] px-4 py-2.5 text-sm font-medium text-[#0D1117] transition-colors hover:bg-[#F0883E]/90"
-          >
-            Daftar
-          </button>
+          <div>
+            <FieldLabel htmlFor="confirm">Konfirmasi Password</FieldLabel>
+            <TextInput
+              id="confirm"
+              name="confirm"
+              type="password"
+              required
+              minLength={MIN_PASSWORD_LENGTH}
+              autoComplete="new-password"
+            />
+          </div>
+
+          <PrimaryButton>Daftar</PrimaryButton>
         </form>
 
-        <p className="mt-6 text-center text-sm text-[#8B949E]">
+        <p className="mt-6 text-center text-sm text-muted">
           Sudah punya akun?{" "}
-          <Link href="/login" className="text-[#F0883E] hover:underline">
+          <Link href="/login" className="text-accent hover:underline">
             Masuk
           </Link>
         </p>

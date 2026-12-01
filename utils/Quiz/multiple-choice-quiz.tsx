@@ -21,9 +21,11 @@
 // (id, option_text, order_index). QuizQuestion lama otomatis cocok.
 
 import { useState } from 'react'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
+import { PrimaryButton, ProgressBar } from '@/app/ui'
 import type { AnswerMap, QuizQuestion } from './types'
 
-type Accent = 'teal' | 'orange'
 type Layout = 'wizard' | 'list'
 
 export interface ChoiceQuestion {
@@ -40,61 +42,94 @@ export interface ChoiceReview {
 /** questionId -> kunci + penjelasan. Diisi pemanggil setelah penilaian. */
 export type ReviewMap = Record<string, ChoiceReview>
 
-// Kelas Tailwind harus ditulis utuh (tidak boleh dirakit dari string)
-// supaya terdeteksi saat build.
-const THEMES: Record<
-  Accent,
-  {
-    meta: string
-    track: string
-    bar: string
-    card: string
-    title: string
-    option: string
-    optionSelected: string
-    optionCorrect: string
-    optionWrong: string
-    optionDim: string
-    explain: string
-    primary: string
-    ghost: string
-    error: string
-  }
-> = {
-  // Gaya halaman onboarding (slate + teal)
-  teal: {
-    meta: 'text-slate-500',
-    track: 'bg-slate-800',
-    bar: 'bg-teal-500',
-    card: 'border-slate-800 bg-slate-900',
-    title: 'text-slate-100',
-    option: 'border-slate-700 text-slate-300 hover:border-slate-600',
-    optionSelected: 'border-teal-500 bg-teal-500/10 text-teal-200',
-    optionCorrect: 'border-emerald-500 bg-emerald-500/10 text-emerald-300',
-    optionWrong: 'border-red-500 bg-red-500/10 text-red-300',
-    optionDim: 'border-slate-800 text-slate-500',
-    explain: 'border-slate-700 bg-slate-950/60 text-slate-300',
-    primary: 'bg-teal-500 text-slate-950 hover:bg-teal-400',
-    ghost: 'text-slate-400',
-    error: 'text-red-400',
-  },
-  // Gaya halaman materi (GitHub dark + oranye)
-  orange: {
-    meta: 'text-[#8B949E]',
-    track: 'bg-[#21262D]',
-    bar: 'bg-[#F0883E]',
-    card: 'border-[#21262D] bg-[#0D1117]',
-    title: 'text-[#E6EDF3]',
-    option: 'border-[#21262D] text-[#C9D1D9] hover:border-[#8B949E]',
-    optionSelected: 'border-[#F0883E] bg-[#F0883E]/10 text-[#F0883E]',
-    optionCorrect: 'border-[#3FB950] bg-[#3FB950]/10 text-[#3FB950]',
-    optionWrong: 'border-[#F85149] bg-[#F85149]/10 text-[#F85149]',
-    optionDim: 'border-[#21262D] text-[#8B949E]',
-    explain: 'border-[#21262D] bg-[#161B22] text-[#C9D1D9]',
-    primary: 'bg-[#F0883E] text-[#0D1117] hover:bg-[#F0883E]/90',
-    ghost: 'text-[#8B949E]',
-    error: 'text-[#F85149]',
-  },
+// Keadaan visual satu pilihan jawaban, dipakai bersama oleh layout wizard dan
+// list. Kelas ditulis utuh (tidak dirakit dari string) supaya terdeteksi
+// saat build.
+const OPTION = {
+  idle: 'border-line text-fg-soft hover:border-muted',
+  selected: 'border-accent bg-accent/10 text-accent',
+  correct: 'border-ok bg-ok/10 text-ok',
+  wrong: 'border-danger bg-danger/10 text-danger',
+  dim: 'border-line text-muted',
+} as const
+
+// ---------------------------------------------------------------------------
+// Render markdown untuk teks soal, opsi, dan penjelasan.
+// question_text boleh berisi blok kode berpagar (```bahasa) dan kode inline
+// (`kode`). Opsi dan penjelasan hanya menerima format inline, karena opsi
+// berada di dalam <button> (tidak boleh memuat <p> atau <pre>).
+// ---------------------------------------------------------------------------
+
+const INLINE_CODE =
+  'rounded bg-surface px-1.5 py-0.5 font-mono text-[0.85em] text-accent'
+
+// react-markdown menyertakan prop `node` pada komponen kustom. Dibuang di sini
+// supaya tidak ikut tertulis sebagai atribut di elemen DOM.
+type Md<T extends keyof React.JSX.IntrinsicElements> = React.ComponentProps<T> & {
+  node?: unknown
+}
+
+const questionComponents = {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  p: ({ node, ...props }: Md<'p'>) => (
+    <p className="mb-3 whitespace-pre-line last:mb-0" {...props} />
+  ),
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  code: ({ node, ...props }: Md<'code'>) => <code className={INLINE_CODE} {...props} />,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  pre: ({ node, ...props }: Md<'pre'>) => (
+    <pre
+      className="my-3 overflow-x-auto rounded-md border border-line bg-surface p-4 font-mono text-xs font-normal leading-relaxed text-fg-soft [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-xs [&_code]:text-fg-soft"
+      {...props}
+    />
+  ),
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  strong: ({ node, ...props }: Md<'strong'>) => (
+    <strong className="font-semibold text-fg" {...props} />
+  ),
+}
+
+const inlineComponents = {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  p: ({ node, ...props }: Md<'span'>) => <span {...props} />,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  code: ({ node, ...props }: Md<'code'>) => <code className={INLINE_CODE} {...props} />,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  strong: ({ node, ...props }: Md<'strong'>) => <strong {...props} />,
+}
+
+/** Soal lengkap: paragraf + blok kode. */
+function QuestionText({ text, className }: { text: string; className?: string }) {
+  return (
+    <div className={className}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={questionComponents}>
+        {text}
+      </ReactMarkdown>
+    </div>
+  )
+}
+
+/** Teks satu baris (opsi, penjelasan): hanya kode inline, tanpa elemen blok. */
+function InlineMd({ text }: { text: string }) {
+  return (
+    <ReactMarkdown
+      remarkPlugins={[remarkGfm]}
+      allowedElements={['p', 'code', 'strong', 'em']}
+      unwrapDisallowed
+      components={inlineComponents}
+    >
+      {text}
+    </ReactMarkdown>
+  )
+}
+
+/** Versi teks polos untuk aria-label: buang pagar kode dan backtick. */
+function plainText(text: string): string {
+  return text
+    .replace(/```[^\n]*\n([\s\S]*?)```/g, '$1')
+    .replace(/`([^`]*)`/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim()
 }
 
 export interface MultipleChoiceQuizProps<Q extends ChoiceQuestion = QuizQuestion> {
@@ -102,7 +137,6 @@ export interface MultipleChoiceQuizProps<Q extends ChoiceQuestion = QuizQuestion
   questions: Q[]
   /** Dipanggil sekali saat user menekan tombol kirim / tombol di soal terakhir. */
   onFinish: (answers: AnswerMap) => void | Promise<void>
-  accent?: Accent
   /** Default 'wizard'. */
   layout?: Layout
   /** Label tombol akhir. Default: "Selesai" (wizard) / "Kirim jawaban" (list). */
@@ -136,21 +170,19 @@ export default function MultipleChoiceQuiz<Q extends ChoiceQuestion = QuizQuesti
 function QuizWizard<Q extends ChoiceQuestion>({
   questions,
   onFinish,
-  accent = 'teal',
   finishLabel = 'Selesai',
   questionTag,
   allowBack = true,
   initialAnswers,
   errorMessage,
 }: MultipleChoiceQuizProps<Q>) {
-  const t = THEMES[accent]
   const [answers, setAnswers] = useState<AnswerMap>(initialAnswers ?? {})
   const [stepIndex, setStepIndex] = useState(0)
   const [submitting, setSubmitting] = useState(false)
 
   if (questions.length === 0) {
     return (
-      <div className={`rounded-2xl border p-8 text-center text-sm ${t.card} ${t.meta}`}>
+      <div className="rounded-2xl border border-line bg-bg p-8 text-center text-sm text-muted">
         Belum ada soal yang tersedia.
       </div>
     )
@@ -186,30 +218,26 @@ function QuizWizard<Q extends ChoiceQuestion>({
 
   return (
     <div>
-      <div className={`mb-4 flex items-center justify-between font-mono text-xs ${t.meta}`}>
+      <div className="mb-4 flex items-center justify-between font-mono text-xs text-muted">
         <span>
           Q {String(stepIndex + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}
         </span>
         {tag && <span>{tag}</span>}
       </div>
 
-      <div
-        className={`mb-6 h-1.5 w-full rounded-full ${t.track}`}
+      <ProgressBar
+        className="mb-6"
+        percent={progressPct}
         role="progressbar"
         aria-valuemin={1}
         aria-valuemax={total}
         aria-valuenow={stepIndex + 1}
-      >
-        <div
-          className={`h-1.5 rounded-full transition-all ${t.bar}`}
-          style={{ width: `${progressPct}%` }}
-        />
-      </div>
+      />
 
-      <div className={`rounded-2xl border p-8 ${t.card}`}>
-        <h2 className={`text-lg font-medium ${t.title}`}>{question.question_text}</h2>
+      <div className="rounded-2xl border border-line bg-bg p-8">
+        <QuestionText text={question.question_text} className="text-lg font-medium text-fg" />
 
-        <div className="mt-6 space-y-3" role="radiogroup" aria-label={question.question_text}>
+        <div className="mt-6 space-y-3" role="radiogroup" aria-label={plainText(question.question_text)}>
           {options.map((opt) => {
             const selected = answers[question.id] === opt.id
             return (
@@ -220,16 +248,16 @@ function QuizWizard<Q extends ChoiceQuestion>({
                 aria-checked={selected}
                 onClick={() => select(opt.id)}
                 className={`w-full rounded-lg border px-4 py-3 text-left text-sm transition ${
-                  selected ? t.optionSelected : t.option
+                  selected ? OPTION.selected : OPTION.idle
                 }`}
               >
-                {opt.option_text}
+                <InlineMd text={opt.option_text} />
               </button>
             )
           })}
         </div>
 
-        {errorMessage && <p className={`mt-4 text-sm ${t.error}`}>{errorMessage}</p>}
+        {errorMessage && <p className="mt-4 text-sm text-danger">{errorMessage}</p>}
 
         <div className="mt-8 flex justify-between">
           {allowBack ? (
@@ -237,21 +265,22 @@ function QuizWizard<Q extends ChoiceQuestion>({
               type="button"
               onClick={() => setStepIndex((i) => Math.max(0, i - 1))}
               disabled={stepIndex === 0 || submitting}
-              className={`rounded-lg px-4 py-2 text-sm disabled:opacity-30 ${t.ghost}`}
+              className="rounded-lg px-4 py-2 text-sm text-muted disabled:opacity-30"
             >
               Kembali
             </button>
           ) : (
             <span />
           )}
-          <button
+          <PrimaryButton
             type="button"
+            size="lg"
             onClick={next}
             disabled={!answered || submitting}
-            className={`rounded-lg px-6 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-30 ${t.primary}`}
+            className="disabled:cursor-not-allowed disabled:opacity-30"
           >
             {isLast ? (submitting ? 'Menyimpan…' : finishLabel) : 'Lanjut'}
-          </button>
+          </PrimaryButton>
         </div>
       </div>
     </div>
@@ -265,7 +294,6 @@ function QuizWizard<Q extends ChoiceQuestion>({
 function QuizList<Q extends ChoiceQuestion>({
   questions,
   onFinish,
-  accent = 'orange',
   finishLabel = 'Kirim jawaban',
   initialAnswers,
   errorMessage,
@@ -273,13 +301,12 @@ function QuizList<Q extends ChoiceQuestion>({
   onAnswersChange,
   locked: lockedProp,
 }: MultipleChoiceQuizProps<Q>) {
-  const t = THEMES[accent]
   const [answers, setAnswers] = useState<AnswerMap>(initialAnswers ?? {})
   const [submitting, setSubmitting] = useState(false)
 
   if (questions.length === 0) {
     return (
-      <div className={`rounded-lg border p-8 text-center text-sm ${t.card} ${t.meta}`}>
+      <div className="rounded-lg border border-line bg-bg p-8 text-center text-sm text-muted">
         Belum ada soal yang tersedia.
       </div>
     )
@@ -318,18 +345,19 @@ function QuizList<Q extends ChoiceQuestion>({
           const isCorrect = r ? chosenId === r.correctOptionId : false
 
           return (
-            <li key={question.id} className={`rounded-lg border p-6 ${t.card}`}>
+            <li key={question.id} className="rounded-lg border border-line bg-bg p-6">
               <div className="flex gap-4">
-                <span className={`pt-0.5 font-mono text-sm ${t.meta}`}>{qi + 1}.</span>
+                <span className="pt-0.5 font-mono text-sm text-muted">{qi + 1}.</span>
                 <div className="min-w-0 flex-1">
-                  <h2 className={`text-base font-medium leading-relaxed ${t.title}`}>
-                    {question.question_text}
-                  </h2>
+                  <QuestionText
+                    text={question.question_text}
+                    className="text-base font-medium leading-relaxed text-fg"
+                  />
 
                   <div
                     className="mt-4 space-y-2"
                     role="radiogroup"
-                    aria-label={question.question_text}
+                    aria-label={plainText(question.question_text)}
                   >
                     {options.map((opt) => {
                       const selected = chosenId === opt.id
@@ -338,16 +366,16 @@ function QuizList<Q extends ChoiceQuestion>({
 
                       if (r) {
                         if (opt.id === r.correctOptionId) {
-                          cls = t.optionCorrect
+                          cls = OPTION.correct
                           marker = 'Jawaban benar'
                         } else if (selected) {
-                          cls = t.optionWrong
+                          cls = OPTION.wrong
                           marker = 'Jawabanmu'
                         } else {
-                          cls = t.optionDim
+                          cls = OPTION.dim
                         }
                       } else {
-                        cls = selected ? t.optionSelected : t.option
+                        cls = selected ? OPTION.selected : OPTION.idle
                       }
 
                       return (
@@ -360,7 +388,7 @@ function QuizList<Q extends ChoiceQuestion>({
                           onClick={() => select(question.id, opt.id)}
                           className={`w-full rounded-md border px-4 py-3 text-left text-sm leading-relaxed transition disabled:cursor-default ${cls}`}
                         >
-                          <span className="block">{opt.option_text}</span>
+                          <span className="block"><InlineMd text={opt.option_text} /></span>
                           {marker && (
                             <span className="mt-1 block text-xs font-medium">{marker}</span>
                           )}
@@ -370,9 +398,13 @@ function QuizList<Q extends ChoiceQuestion>({
                   </div>
 
                   {r && (
-                    <div className={`mt-4 rounded-md border px-4 py-3 text-sm leading-relaxed ${t.explain}`}>
+                    <div className="mt-4 rounded-md border border-line bg-surface px-4 py-3 text-sm leading-relaxed text-fg-soft">
                       <p className="font-medium">{isCorrect ? 'Benar.' : 'Belum tepat.'}</p>
-                      {r.explanation && <p className="mt-1">{r.explanation}</p>}
+                      {r.explanation && (
+                        <p className="mt-1">
+                          <InlineMd text={r.explanation} />
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>
@@ -384,38 +416,35 @@ function QuizList<Q extends ChoiceQuestion>({
 
       {!reviewing && (
         <div
-          className={`sticky bottom-4 mt-8 flex items-center justify-between gap-4 rounded-lg border px-5 py-3 ${t.card}`}
+          className="sticky bottom-4 mt-8 flex items-center justify-between gap-4 rounded-lg border border-line bg-bg px-5 py-3"
         >
           <div className="flex-1">
-            <p className={`text-xs ${t.meta}`}>
+            <p className="text-xs text-muted">
               Terjawab {answeredCount} dari {total}
             </p>
-            <div
-              className={`mt-2 h-1.5 w-full rounded-full ${t.track}`}
+            <ProgressBar
+              className="mt-2"
+              percent={(answeredCount / total) * 100}
               role="progressbar"
               aria-valuemin={0}
               aria-valuemax={total}
               aria-valuenow={answeredCount}
-            >
-              <div
-                className={`h-1.5 rounded-full transition-all ${t.bar}`}
-                style={{ width: `${(answeredCount / total) * 100}%` }}
-              />
-            </div>
+            />
           </div>
-          <button
+          <PrimaryButton
             type="button"
+            size="lg"
             onClick={submit}
             disabled={!allAnswered || locked}
-            className={`rounded-md px-6 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-30 ${t.primary}`}
+            className="disabled:cursor-not-allowed disabled:opacity-30"
           >
             {submitting ? 'Menilai…' : finishLabel}
-          </button>
+          </PrimaryButton>
         </div>
       )}
 
       {errorMessage && !reviewing && (
-        <p className={`mt-4 text-sm ${t.error}`}>{errorMessage}</p>
+        <p className="mt-4 text-sm text-danger">{errorMessage}</p>
       )}
     </div>
   )

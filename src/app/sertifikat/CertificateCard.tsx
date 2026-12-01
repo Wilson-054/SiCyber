@@ -6,6 +6,8 @@ import {
   downloadCertificate,
   renderCertificate,
 } from "@/app/sertifikat/CertificateRenderer";
+import { COMPLETION_CERT_CODE } from "@/../utils/certificate-constants";
+import { Pill } from "@/app/ui";
 
 function errorMessage(e: unknown, fallback: string): string {
   return e instanceof Error ? e.message : fallback;
@@ -56,9 +58,9 @@ export default function CertificateCard({
 
   return (
     <div className="rounded-md border border-line bg-surface px-5 py-5">
-      <span className="mb-2 inline-block rounded-full border border-accent/40 px-2 py-0.5 text-[11px] uppercase tracking-wide text-accent">
-        Kategori {cert.code}
-      </span>
+      <Pill className="mb-2 inline-block border-accent/40 uppercase tracking-wide text-accent">
+        {cert.code === COMPLETION_CERT_CODE ? "Penyelesaian" : `Kategori ${cert.code}`}
+      </Pill>
 
       <h2 className="text-lg font-medium text-fg">{cert.title}</h2>
       <p className="mt-3 font-mono text-xs text-muted">

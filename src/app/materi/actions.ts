@@ -2,7 +2,6 @@
 
 import { createClient } from "@/../utils/supabase/server";
 import { revalidatePath } from "next/cache";
-import type { AwardedCertification } from "@/../utils/certifications";
 import {
   assertItemUnlocked,
   getCategorySequenceState,
@@ -16,7 +15,7 @@ export async function markMaterialComplete(
   materialId: string,
   _categoryId: string,
   categoryCode: string
-): Promise<{ newCertifications: AwardedCertification[] }> {
+): Promise<void> {
   const supabase = await createClient();
 
   const {
@@ -49,9 +48,6 @@ export async function markMaterialComplete(
   }
 
   revalidatePath(`/materi/${categoryCode}`, "layout");
-
-  // Sertifikat hanya terbit setelah lulus post-test, bukan dari sini.
-  return { newCertifications: [] };
 }
 
 // Kategori dianggap selesai hanya jika SEMUA item urutan (materi, latihan, kuis)

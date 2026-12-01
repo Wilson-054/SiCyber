@@ -44,38 +44,59 @@ export async function middleware(request: NextRequest) {
     url.pathname = '/materi'
     return NextResponse.redirect(url)
   }
-  //Onboarding ga redirect tanpa henti
-  if (pathname === '/onboarding') return supabaseResponse
+  // Tes awal/akhir (/tes/pre, /tes/post) dibuka lewat tautan langsung dan tidak
+  // boleh dialihkan ke onboarding, supaya tes awal bisa dikerjakan lebih dulu.
+  if (pathname === '/tes' || pathname.startsWith('/tes/')) return supabaseResponse
 
-  // User yang sudah onboarding ga perlu onboarding lagi
-  if (request.cookies.get(ONBOARDED_COOKIE)?.value === user.id) {
-    return supabaseResponse
+  const isOnboardingPath = pathname === '/onboarding'
+
+  // Cookie hanya jalan pintas. Nilainya user.id, jadi cookie milik akun lain
+  // tidak berlaku untuk user ini.
+  let onboarded = request.cookies.get(ONBOARDED_COOKIE)?.value === user.id
+
+  if (!onboarded) {
+    const { data: onboarding, error: onboardingError } = await supabase
+      .from('quiz_results')
+      .select('id, quizzes!inner(kind)')
+      .eq('user_id', user.id)
+      .eq('quizzes.kind', 'interest')
+      .limit(1)
+
+    if (onboardingError) {
+      console.error('[middleware] gagal cek onboarding', onboardingError)
+      return supabaseResponse
+    }
+
+    onboarded = Boolean(onboarding && onboarding.length > 0)
+
+    if (onboarded) {
+      supabaseResponse.cookies.set(ONBOARDED_COOKIE, user.id, {
+        httpOnly: true,
+        sameSite: 'lax',
+        path: '/',
+        maxAge: 60 * 60 * 24 * 30,
+      })
+    }
   }
 
-  const { data: onboarding, error: onboardingError } = await supabase
-    .from('quiz_results')
-    .select('id, quizzes!inner(kind)')
-    .eq('user_id', user.id)
-    .eq('quizzes.kind', 'interest')
-    .limit(1)
-
-  if (onboardingError) {
-    console.error('[middleware] gagal cek onboarding', onboardingError)
-    return supabaseResponse
+  // User yang sudah onboarding tidak boleh mengisi ulang.
+  if (isOnboardingPath && onboarded) {
+    const url = request.nextUrl.clone()
+    url.pathname = '/materi'
+    url.search = ''
+    const redirect = NextResponse.redirect(url)
+    // Cookie sesi hasil updateSession harus ikut terbawa ke respons redirect.
+    supabaseResponse.cookies.getAll().forEach((c) => redirect.cookies.set(c))
+    return redirect
   }
 
-  if (!onboarding || onboarding.length === 0) {
+  // User yang belum onboarding dialihkan ke /onboarding.
+  if (!isOnboardingPath && !onboarded) {
     const url = request.nextUrl.clone()
     url.pathname = '/onboarding'
     return NextResponse.redirect(url)
   }
 
-  supabaseResponse.cookies.set(ONBOARDED_COOKIE, user.id, {
-    httpOnly: true,
-    sameSite: 'lax',
-    path: '/',
-    maxAge: 60 * 60 * 24 * 30,
-  })
   return supabaseResponse
 }
 

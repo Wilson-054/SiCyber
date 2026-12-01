@@ -3,15 +3,11 @@
 import { createClient } from "@/../utils/supabase/server";
 import { recordAttempt, type ProgressCounters } from "@/../utils/Quiz/exercise-progress";
 import type { ExerciseCriteria } from "@/../utils/Quiz/types";
-import { evaluateIdorProfileAttempt } from "@/../utils/Quiz/A01/lab1/idor-profile-evaluator";
+import { evaluateInfoExposureAttempt } from "@/../utils/Quiz/A01/lab1/info-exposure-evaluator";
 import { evaluateCsrfTransferAttempt } from "@/../utils/Quiz/A01/lab2/CRSF-transfer-evaluator";
 import { evaluateSsrfUrlImportAttempt } from "@/../utils/Quiz/A01/lab3/ssrf-url-import-evaluator";
 import { evaluateXxeAttempt } from "@/../utils/Quiz/A02/xxe-evaluator";
-import {
-  evaluateSqliLoginAttempt,
-  evaluateSqliSearchUnion,
-  evaluateSqliIdFilter,
-} from "@/../utils/Quiz/A05/Sql/sqli-evaluator";
+import { evaluateSqliLoginAttempt } from "@/../utils/Quiz/A05/Sql/sqli-evaluator";
 import { evaluateStoredXssAttempt } from "@/../utils/Quiz/A05/xss/xss-evaluator";
 import { evaluateFileUploadAttempt } from "@/../utils/Quiz/A06/file-upload-evaluator";
 import { evaluateSessionFixationLoginAttempt } from "@/../utils/Quiz/A07/session-fixation-login-evaluator";
@@ -39,7 +35,7 @@ type Evaluator<T extends CriteriaType> = (
 
 const EVALUATORS = {
   // Input berupa satu string
-  idor_profile_access: (c, input) => evaluateIdorProfileAttempt(c, asString(input)),
+  info_exposure: (c, input) => evaluateInfoExposureAttempt(c, asString(input)),
   csrf_fund_transfer: (c, input) => evaluateCsrfTransferAttempt(c, asString(input)),
   ssrf_url_import_simulation: (c, input) => evaluateSsrfUrlImportAttempt(c, asString(input)),
   xxe_local_file_read: (c, input) => evaluateXxeAttempt(c, asString(input)),
@@ -47,8 +43,6 @@ const EVALUATORS = {
   unrestricted_file_upload_simulation: (c, input) => evaluateFileUploadAttempt(c, asString(input)),
   log_injection_forge_entry: (c, input) => evaluateLogInjectionAttempt(c, asString(input)),
   fail_open_authz_bypass: (c, input) => evaluateFailOpenAttempt(c, asString(input)),
-  sqli_search_union: (c, input) => evaluateSqliSearchUnion(c, asString(input)),
-  sqli_id_filter: (c, input) => evaluateSqliIdFilter(c, asString(input)),
 
   // Input berupa object
   sqli_login_bypass: (c, input) => {
@@ -69,7 +63,7 @@ const EVALUATORS = {
 
 /**
  * Hasil evaluator + counters. Beri tipe lab-nya supaya hasilnya presisi:
- *   AttemptResult<"idor_profile_access">
+ *   AttemptResult<"info_exposure_cwe200_cwe201">
  */
 export type AttemptResult<T extends CriteriaType = CriteriaType> = ReturnType<
   (typeof EVALUATORS)[T]
@@ -80,7 +74,7 @@ function isCriteriaType(type: unknown): type is CriteriaType {
 }
 
 /**
- * `T` hanya petunjuk tipe untuk pemanggil (mis. submitAttempt<"idor_profile_access">);
+ * `T` hanya petunjuk tipe untuk pemanggil (mis. submitAttempt<"info_exposure_cwe200_cwe201">);
  * yang menentukan evaluator di runtime tetap `success_criteria.type` dari DB.
  */
 export async function submitAttempt<T extends CriteriaType = CriteriaType>(

@@ -2,6 +2,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { CodeBlock, CodeBox, Label, Panel, SectionTitle, StatusBox } from "@/app/ui";
 import { submitAttempt, type AttemptResult } from "@/../utils/Quiz/attempts";
 import type {
   CookieEntry,
@@ -20,7 +21,7 @@ type Feedback = {
 const FAILURE_HINTS: Record<SessionFixationLoginFailureReason, string> = {
   no_cookie_captured: "Klik salah satu cookie di jar penyerang untuk menandainya sebagai ID sesi yang kamu catat.",
   wrong_cookie_captured:
-    "Cookie yang kamu catat itu bukan cookie sesi. Pikirkan cookie mana yang dipakai server untuk mengenali siapa kamu di setiap request — bukan yang menyimpan preferensi atau isi keranjang.",
+    "Cookie yang kamu catat itu bukan cookie sesi. Pikirkan cookie mana yang dipakai server untuk mengenali siapa kamu di setiap request, bukan yang menyimpan preferensi atau isi keranjang.",
   no_link_entered: "Kolom link masih kosong.",
   link_missing_param: "Link yang kamu susun belum memuat parameter session ID. Coba tambahkan di bagian query string (setelah tanda ?).",
   link_wrong_value:
@@ -47,11 +48,11 @@ function CookieJar({
           onClick={() => onSelect(c)}
           className={`block w-full rounded border px-3 py-1.5 text-left font-mono text-xs transition ${
             selectedName === c.name
-              ? "border-[#F0883E] bg-[#F0883E]/10 text-[#F0883E]"
-              : "border-[#21262D] text-[#8B949E] hover:border-[#21262D] hover:bg-[#21262D]/40"
+              ? "border-accent bg-accent/10 text-accent"
+              : "border-line text-muted hover:border-line hover:bg-line/40"
           }`}
         >
-          {c.name}=<span className="text-[#E6EDF3]">{c.value}</span>
+          {c.name}=<span className="text-fg">{c.value}</span>
         </button>
       ))}
     </div>
@@ -68,17 +69,17 @@ function BrowserChrome({
   children: React.ReactNode;
 }) {
   return (
-    <div className="overflow-hidden rounded-md border border-[#21262D]">
-      <div className="flex items-center gap-2 border-b border-[#21262D] bg-[#21262D] px-3 py-1.5">
-        <span className="h-2 w-2 rounded-full bg-[#F85149]" />
-        <span className="h-2 w-2 rounded-full bg-[#F0883E]" />
-        <span className="h-2 w-2 rounded-full bg-[#3FB950]" />
-        <span className="ml-2 font-mono text-[10px] uppercase tracking-wide text-[#8B949E]">{label}</span>
-        <div className="ml-auto truncate rounded bg-[#0D1117] px-2 py-0.5 font-mono text-[10px] text-[#8B949E]">
+    <div className="overflow-hidden rounded-md border border-line">
+      <div className="flex items-center gap-2 border-b border-line bg-line px-3 py-1.5">
+        <span className="h-2 w-2 rounded-full bg-danger" />
+        <span className="h-2 w-2 rounded-full bg-accent" />
+        <span className="h-2 w-2 rounded-full bg-ok" />
+        <span className="ml-2 font-mono text-[10px] uppercase tracking-wide text-muted">{label}</span>
+        <div className="ml-auto truncate rounded bg-bg px-2 py-0.5 font-mono text-[10px] text-muted">
           {urlBar}
         </div>
       </div>
-      <div className="bg-[#0D1117] p-3">{children}</div>
+      <div className="bg-bg p-3">{children}</div>
     </div>
   );
 }
@@ -99,7 +100,7 @@ export default function SessionFixationLoginSimulator({
   onReconsiderPrompt: () => void;
 }) {
   // Susunan cookie jar deterministik (bukan acak) supaya tidak ada masalah
-  // hydration SSR/CSR — cookie sesi disisipkan di tengah daftar pengecoh,
+  // hydration SSR/CSR: cookie sesi disisipkan di tengah daftar pengecoh,
   // bukan selalu di posisi pertama.
   const anonymousCookies = useMemo<CookieEntry[]>(() => {
     const list = [...criteria.decoy_cookies];
@@ -123,7 +124,7 @@ export default function SessionFixationLoginSimulator({
   const [isPending, setIsPending] = useState(false);
 
   // Nilai yang "ditanamkan" ke jar korban dibaca dari link yang peserta
-  // ketik sendiri (bukan otomatis dari capturedCookie) — kalau linknya
+  // ketik sendiri (bukan otomatis dari capturedCookie), kalau linknya
   // salah tulis, jar korban ikut membawa nilai yang salah itu, persis
   // seperti server yang menerima apa saja dari parameter URL.
   const plantedValue = useMemo(() => {
@@ -180,28 +181,27 @@ export default function SessionFixationLoginSimulator({
     : null;
 
   return (
-    <div className="mb-6 rounded-md border border-[#21262D] bg-[#161B22] p-6">
-      <p className="mb-1 font-mono text-xs uppercase tracking-wider text-[#8B949E]">Simulasi — bukan sistem nyata</p>
-      <h3 className="mb-4 text-lg font-medium text-[#E6EDF3]">{criteria.app_name}</h3>
-      <p className="mb-5 text-xs leading-relaxed text-[#8B949E]">{criteria.feature_context}</p>
+    <Panel>
+      <SectionTitle>{criteria.app_name}</SectionTitle>
+      <p className="mb-5 text-xs leading-relaxed text-muted">{criteria.feature_context}</p>
 
       <div className="space-y-5">
         {/* Langkah 1 */}
         <div>
-          <p className="mb-2 text-xs font-medium text-[#E6EDF3]">
-            Langkah 1 — Buka aplikasi sebagai pengunjung anonim, lalu catat cookie yang menyimpan ID sesi
+          <p className="mb-2 text-xs font-medium text-fg">
+            Langkah 1: Buka aplikasi sebagai pengunjung anonim, lalu catat cookie yang menyimpan ID sesi
           </p>
           <BrowserChrome label="Browser Penyerang (kamu)" urlBar={`${criteria.app_name.toLowerCase()}.example/`}>
             {!captured ? (
               <button
                 onClick={() => setCaptured(true)}
-                className="rounded border border-[#21262D] px-3 py-1.5 text-xs text-[#E6EDF3] hover:border-[#F0883E]/50"
+                className="rounded border border-line px-3 py-1.5 text-xs text-fg hover:border-accent/50"
               >
                 Buka aplikasi
               </button>
             ) : (
               <>
-                <p className="mb-2 text-[11px] text-[#8B949E]">Cookie yang diset browser:</p>
+                <p className="mb-2 text-[11px] text-muted">Cookie yang diset browser:</p>
                 <CookieJar cookies={anonymousCookies} selectedName={capturedCookie?.name ?? null} onSelect={setCapturedCookie} />
               </>
             )}
@@ -211,10 +211,10 @@ export default function SessionFixationLoginSimulator({
         {/* Langkah 2 */}
         {capturedCookie && (
           <div>
-            <p className="mb-2 text-xs font-medium text-[#E6EDF3]">
-              Langkah 2 — Susun link yang menanamkan ID itu ke browser korban lewat parameter URL
+            <p className="mb-2 text-xs font-medium text-fg">
+              Langkah 2: Susun link yang menanamkan ID itu ke browser korban lewat parameter URL
             </p>
-            <p className="mb-2 font-mono text-[11px] text-[#8B949E]">
+            <p className="mb-2 font-mono text-[11px] text-muted">
               Contoh bentuk: {criteria.app_name.toLowerCase()}.example{criteria.login_url_path}?
               {criteria.session_url_param}=…
             </p>
@@ -225,12 +225,12 @@ export default function SessionFixationLoginSimulator({
                 placeholder={`https://${criteria.app_name.toLowerCase()}.example${criteria.login_url_path}?${criteria.session_url_param}=...`}
                 disabled={planted}
                 spellCheck={false}
-                className="flex-1 rounded border border-[#21262D] bg-[#0D1117] px-3 py-2 font-mono text-xs text-[#E6EDF3] focus:border-[#F0883E]/50 focus:outline-none disabled:opacity-60"
+                className="flex-1 rounded border border-line bg-bg px-3 py-2 font-mono text-xs text-fg focus:border-accent/50 focus:outline-none disabled:opacity-60"
               />
               <button
                 onClick={plant}
                 disabled={planted || !plantedLinkInput.trim()}
-                className="rounded bg-[#F0883E] px-3 py-2 text-xs font-medium text-[#0D1117] hover:bg-[#F0883E]/90 disabled:opacity-50"
+                className="rounded bg-accent px-3 py-2 text-xs font-medium text-bg hover:bg-accent/90 disabled:opacity-50"
               >
                 Kirim ke Korban
               </button>
@@ -241,7 +241,7 @@ export default function SessionFixationLoginSimulator({
         {/* Langkah 3 */}
         {planted && (
           <div>
-            <p className="mb-2 text-xs font-medium text-[#E6EDF3]">Langkah 3 — Korban membuka tautan lalu login</p>
+            <p className="mb-2 text-xs font-medium text-fg">Langkah 3: Korban membuka tautan lalu login</p>
             <BrowserChrome
               label={`Browser Korban (${criteria.victim.username})`}
               urlBar={`${criteria.app_name.toLowerCase()}.example${criteria.login_url_path}`}
@@ -249,12 +249,12 @@ export default function SessionFixationLoginSimulator({
               {!victimLoggedIn ? (
                 <button
                   onClick={victimLogin}
-                  className="rounded border border-[#21262D] px-3 py-1.5 text-xs text-[#E6EDF3] hover:border-[#F0883E]/50"
+                  className="rounded border border-line px-3 py-1.5 text-xs text-fg hover:border-accent/50"
                 >
                   Korban login
                 </button>
               ) : (
-                <p className="font-mono text-xs text-[#3FB950]">Login berhasil sebagai {criteria.victim.username}.</p>
+                <p className="font-mono text-xs text-ok">Login berhasil sebagai {criteria.victim.username}.</p>
               )}
             </BrowserChrome>
           </div>
@@ -263,15 +263,15 @@ export default function SessionFixationLoginSimulator({
         {/* Langkah 4 */}
         {victimLoggedIn && (
           <div>
-            <p className="mb-2 text-xs font-medium text-[#E6EDF3]">
-              Langkah 4 — Kembali ke browser penyerang, pilih cookie yang sama untuk membuka akun korban
+            <p className="mb-2 text-xs font-medium text-fg">
+              Langkah 4: Kembali ke browser penyerang, pilih cookie yang sama untuk membuka akun korban
             </p>
-            <p className="mb-2 text-[11px] text-[#8B949E]">Cookie di jar korban setelah login:</p>
+            <p className="mb-2 text-[11px] text-muted">Cookie di jar korban setelah login:</p>
             <CookieJar cookies={victimCookies} selectedName={finalCookie?.name ?? null} onSelect={setFinalCookie} />
             <button
               onClick={submit}
               disabled={isPending || !finalCookie}
-              className="mt-3 rounded bg-[#F0883E] px-3 py-2 text-xs font-medium text-[#0D1117] hover:bg-[#F0883E]/90 disabled:opacity-50"
+              className="mt-3 rounded bg-accent px-3 py-2 text-xs font-medium text-bg hover:bg-accent/90 disabled:opacity-50"
             >
               {isPending ? "Mencoba…" : "Buka Profil Korban dengan Cookie Ini"}
             </button>
@@ -280,44 +280,41 @@ export default function SessionFixationLoginSimulator({
       </div>
 
       {lastResult && (
-        <div
-          className={`mt-5 rounded-md border px-4 py-3 text-sm ${
-            lastResult.success
-              ? "border-[#238636]/40 bg-[#238636]/10 text-[#3FB950]"
-              : "border-[#F85149]/40 bg-[#F85149]/10 text-[#F85149]"
-          }`}
+        <StatusBox
+          tone={lastResult.success ? "ok" : "danger"}
+          className={`mt-5 px-4 py-3 text-sm ${lastResult.success ? "text-ok" : "text-danger"}`}
         >
           <p className="font-medium">
             {activeFeedback?.notification_message ?? (lastResult.success ? "Berhasil." : "Belum berhasil.")}
           </p>
-          <p className="mt-2 text-[#C9D1D9]">{activeFeedback?.explanation}</p>
+          <p className="mt-2 text-fg-soft">{activeFeedback?.explanation}</p>
 
           {!lastResult.success && lastResult.reason !== "ok" && (
-            <div className="mt-3 rounded bg-[#0D1117] p-3 text-xs text-[#8B949E]">
+            <CodeBox>
               {FAILURE_HINTS[lastResult.reason]}
-            </div>
+            </CodeBox>
           )}
 
           {lastResult.success && lastResult.leakedProfile && (
-            <div className="mt-3 rounded bg-[#0D1117] p-3 font-mono text-xs text-[#8B949E]">
+            <CodeBox className="font-mono">
               <p>
-                <span className="text-[#F0883E]">nama</span>: {lastResult.leakedProfile.display_name}
+                <span className="text-accent">nama</span>: {lastResult.leakedProfile.display_name}
               </p>
               {Object.entries(lastResult.leakedProfile.fields).map(([k, v]) => (
                 <p key={k}>
-                  <span className="text-[#F0883E]">{k}</span>: {v}
+                  <span className="text-accent">{k}</span>: {v}
                 </p>
               ))}
-            </div>
+            </CodeBox>
           )}
 
           {lastResult.success && activeFeedback?.implementation_notes && (
-            <pre className="mt-3 overflow-x-auto whitespace-pre-wrap rounded bg-[#0D1117] p-3 text-xs text-[#8B949E]">
+            <CodeBlock>
               {activeFeedback.implementation_notes}
-            </pre>
+            </CodeBlock>
           )}
-        </div>
+        </StatusBox>
       )}
-    </div>
+    </Panel>
   );
 }

@@ -2,6 +2,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { CodeBlock, Label, Panel, PrimaryButton, SectionTitle, StatusBox, TextInput } from "@/app/ui";
 import { submitAttempt } from "@/../utils/Quiz/attempts";
 import type { SqliLoginCriteria } from "./sqli-evaluator";
 import type { ProgressCounters } from "@/../utils/Quiz/exercise-progress";
@@ -52,62 +53,57 @@ export default function SqliLoginSimulator({
   const activeFeedback = lastResult ? feedbackByOutcome[lastResult.success ? "success" : "failure"] : null;
 
   return (
-    <div className="mb-6 rounded-md border border-[#21262D] bg-[#161B22] p-6">
-      <p className="mb-1 font-mono text-xs uppercase tracking-wider text-[#8B949E]">Simulasi — bukan sistem nyata</p>
-      <h3 className="mb-4 text-lg font-medium text-[#E6EDF3]">
-        {appName} · {loginLabel}
-      </h3>
+    <Panel>
+      <SectionTitle>
+        {appName}: {loginLabel}
+      </SectionTitle>
 
       <form onSubmit={submit} className="space-y-3">
         <div>
-          <label className="mb-1 block text-xs text-[#8B949E]">Username</label>
-          <input
+          <label className="mb-1 block text-xs text-muted">Username</label>
+          <TextInput
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             autoComplete="off"
-            className="w-full rounded border border-[#21262D] bg-[#0D1117] px-3 py-2 text-sm text-[#E6EDF3] focus:border-[#F0883E]/50 focus:outline-none"
           />
         </div>
         <div>
-          <label className="mb-1 block text-xs text-[#8B949E]">Password</label>
-          <input
+          <label className="mb-1 block text-xs text-muted">Password</label>
+          <TextInput
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             autoComplete="off"
-            className="w-full rounded border border-[#21262D] bg-[#0D1117] px-3 py-2 text-sm text-[#E6EDF3] focus:border-[#F0883E]/50 focus:outline-none"
           />
         </div>
-        <button
+        <PrimaryButton
+          size="sm"
           type="submit"
           disabled={isPending}
-          className="rounded bg-[#F0883E] px-4 py-2 text-sm font-medium text-[#0D1117] hover:bg-[#F0883E]/90 disabled:opacity-50"
+          className="disabled:opacity-50"
         >
           {isPending ? "Memeriksa…" : "Masuk"}
-        </button>
+        </PrimaryButton>
       </form>
 
       {lastResult && (
-        <div
-          className={`mt-4 rounded-md border px-4 py-3 text-sm ${
-            lastResult.success
-              ? "border-[#238636]/40 bg-[#238636]/10 text-[#3FB950]"
-              : "border-[#F85149]/40 bg-[#F85149]/10 text-[#F85149]"
-          }`}
+        <StatusBox
+          tone={lastResult.success ? "ok" : "danger"}
+          className={`mt-4 px-4 py-3 text-sm ${lastResult.success ? "text-ok" : "text-danger"}`}
         >
           <p className="font-medium">
             {activeFeedback?.notification_message ?? (lastResult.success ? "Berhasil." : "Gagal.")}
           </p>
-          <p className="mt-2 text-[#C9D1D9]">{activeFeedback?.explanation}</p>
+          <p className="mt-2 text-fg-soft">{activeFeedback?.explanation}</p>
           {lastResult.success && activeFeedback?.implementation_notes && (
-            <pre className="mt-3 overflow-x-auto rounded bg-[#0D1117] p-3 text-xs text-[#8B949E]">
+            <CodeBlock>
               {activeFeedback.implementation_notes}
-            </pre>
+            </CodeBlock>
           )}
-          <p className="mt-3 font-mono text-[11px] text-[#8B949E]">
-            Query rentan yang terbentuk: <code className="text-[#F0883E]">{lastResult.builtQuery}</code>
+          <p className="mt-3 font-mono text-[11px] text-muted">
+            Query rentan yang terbentuk: <code className="text-accent">{lastResult.builtQuery}</code>
           </p>
-        </div>
+        </StatusBox>
       )}
-    </div>
+    </Panel>
   );
 }

@@ -11,46 +11,26 @@
 
 import { createClient } from "@/../utils/supabase/server";
 import { isPassing } from "@/../utils/Quiz/quiz";
+import { COMPLETION_CERT_CODE, COMPLETION_CERT_TITLE } from "@/../utils/certificate-constants";
 
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>;
 
-const POSTTEST_KIND = "posttest";
-
-// Satu-satunya definisi tipe sertifikat di aplikasi.
-export type AwardedCertification = {
+export type UserCertificate = {
   code: string;
   title: string;
-};
-
-export type UserCertificate = AwardedCertification & {
   issued_at: string;
 };
 
-// Bentuk baris hasil query di bawah. Relasinya many-to-one, jadi quizzes dan
-// categories bertipe objek (bukan array). Tipe ini dipasang lewat overrideTypes().
+// Query di bawah sudah memfilter kind = posttest, submitted_at dan score tidak null,
+// jadi tipenya dibuat non-null. Kalau query diubah, ubah tipe ini juga.
 type ResultRow = {
-  score: number | null;
+  score: number;
   total: number | null;
-  submitted_at: string | null;
+  submitted_at: string;
   quizzes: {
-    kind: string;
     categories: { owasp_rank: string | null; name: string };
   };
 };
-
-const RESULT_SELECT =
-  "score, total, submitted_at, quizzes!inner(kind, categories!inner(owasp_rank, name))";
-
-function toCertificate(row: ResultRow): UserCertificate | null {
-  if (row.score == null || row.total == null || !row.submitted_at) return null;
-  if (!isPassing(row.score, row.total)) return null;
-  if (row.quizzes.kind !== POSTTEST_KIND) return null;
-
-  const { owasp_rank, name } = row.quizzes.categories;
-  if (!owasp_rank) return null;
-
-  return { code: owasp_rank, title: name, issued_at: row.submitted_at };
-}
 
 /**
  * Semua sertifikat yang dipegang user saat ini, dihitung ulang dari quiz_results.
@@ -61,69 +41,71 @@ export async function getUserCertificates(
 ): Promise<UserCertificate[]> {
   const { data, error } = await supabase
     .from("quiz_results")
-    .select(RESULT_SELECT)
+    .select("score, total, submitted_at, quizzes!inner(kind, categories!inner(owasp_rank, name))")
     .eq("user_id", userId)
-    .eq("quizzes.kind", POSTTEST_KIND)
+    .eq("quizzes.kind", "posttest")
     .not("submitted_at", "is", null)
     .not("score", "is", null)
     .order("submitted_at", { ascending: true })
     .overrideTypes<ResultRow[], { merge: false }>();
-
-  if (error) {
-    console.error("[getUserCertificates] select quiz_results gagal", {
-      code: error.code,
-      message: error.message,
-      details: error.details,
-      hint: error.hint,
-    });
-    return [];
-  }
+  if (error) throw new Error(error.message);
 
   const byCategory = new Map<string, UserCertificate>();
 
   // Urutan ascending: percobaan lulus pertama per kategori yang menang.
   for (const row of data ?? []) {
-    const cert = toCertificate(row);
-    if (!cert || byCategory.has(cert.code)) continue;
-    byCategory.set(cert.code, cert);
+    const { owasp_rank, name } = row.quizzes.categories;
+    if (!owasp_rank || byCategory.has(owasp_rank)) continue;
+    if (!isPassing(row.score, row.total)) continue;
+    byCategory.set(owasp_rank, { code: owasp_rank, title: name, issued_at: row.submitted_at });
   }
 
   return [...byCategory.values()].sort((a, b) => (a.issued_at < b.issued_at ? 1 : -1));
 }
 
-/**
- * Untuk popup: sertifikat yang BARU didapat dari satu pengiriman post-test.
- * Panggil dari server action pengiriman kuis setelah hasilnya tersimpan
- * (submitted_at sudah terisi), lalu kembalikan hasilnya ke klien sebagai
- * `newCertifications`. Mengembalikan [] bila bukan post-test, tidak lulus,
- * atau sertifikat kategori itu sudah didapat dari percobaan sebelumnya.
- */
-export async function getNewlyAwardedCertifications(
+// Sertifikat penyelesaian: diturunkan, tidak disimpan. Terbit ketika user memegang
+// sertifikat SEMUA kategori yang punya post-test berisi soal. Tanggal terbit =
+// tanggal sertifikat kategori yang terakhir didapat.
+type RequiredRow = {
+  categories: { owasp_rank: string | null };
+  quiz_questions: { count: number }[];
+};
+
+async function getRequiredCategoryCodes(supabase: SupabaseServerClient): Promise<string[]> {
+  const { data, error } = await supabase
+    .from("quizzes")
+    .select("categories!inner(owasp_rank), quiz_questions(count)")
+    .eq("kind", "posttest")
+    .overrideTypes<RequiredRow[], { merge: false }>();
+  if (error) throw new Error(error.message);
+
+  const codes = new Set<string>();
+  for (const row of data ?? []) {
+    const code = row.categories?.owasp_rank;
+    if (code && (row.quiz_questions?.[0]?.count ?? 0) > 0) codes.add(code);
+  }
+  return [...codes];
+}
+
+export async function getCompletionCertificate(
   supabase: SupabaseServerClient,
   userId: string,
-  resultId: string
-): Promise<AwardedCertification[]> {
-  const { data, error } = await supabase
-    .from("quiz_results")
-    .select(RESULT_SELECT)
-    .eq("id", resultId)
-    .eq("user_id", userId)
-    .maybeSingle()
-    .overrideTypes<ResultRow, { merge: false }>();
+  existing?: UserCertificate[]
+): Promise<UserCertificate | null> {
+  const [certificates, required] = await Promise.all([
+    existing ?? getUserCertificates(supabase, userId),
+    getRequiredCategoryCodes(supabase),
+  ]);
+  if (required.length === 0) return null;
 
-  if (error) {
-    console.error("[getNewlyAwardedCertifications] select gagal", error.message);
-    return [];
+  const held = new Map(certificates.map((c) => [c.code, c]));
+  let issuedAt: string | null = null;
+  for (const code of required) {
+    const cert = held.get(code);
+    if (!cert) return null;
+    if (!issuedAt || cert.issued_at > issuedAt) issuedAt = cert.issued_at;
   }
-  if (!data) return [];
+  if (!issuedAt) return null;
 
-  const thisCert = toCertificate(data);
-  if (!thisCert) return [];
-
-  // Baru jika percobaan lulus pertama untuk kategori ini adalah percobaan ini.
-  const all = await getUserCertificates(supabase, userId);
-  const held = all.find((c) => c.code === thisCert.code);
-  if (!held || held.issued_at !== thisCert.issued_at) return [];
-
-  return [{ code: thisCert.code, title: thisCert.title }];
+  return { code: COMPLETION_CERT_CODE, title: COMPLETION_CERT_TITLE, issued_at: issuedAt };
 }

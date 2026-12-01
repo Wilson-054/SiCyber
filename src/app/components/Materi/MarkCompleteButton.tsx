@@ -1,8 +1,6 @@
 "use client";
-import CertificateAwardedModal from "@/app/components/Materi/CertificateAwardedModal";
 import { useState, useTransition } from "react";
 import { markMaterialComplete } from "@/app/materi/actions";
-import type { AwardedCertification } from "@/../utils/certifications";
 
 export default function MarkCompleteButton({
   materialId,
@@ -20,20 +18,13 @@ export default function MarkCompleteButton({
   const [completed, setCompleted] = useState(initialCompleted);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
-  const [newCertifications, setNewCertifications] = useState<AwardedCertification[]>([]);
-  const [showCertModal, setShowCertModal] = useState(false);
 
   function handleClick() {
     setError(null);
     startTransition(async () => {
       try {
-        const result = await markMaterialComplete(materialId, categoryId, categoryCode);
+        await markMaterialComplete(materialId, categoryId, categoryCode);
         setCompleted(true);
-
-        if (result.newCertifications.length > 0) {
-          setNewCertifications(result.newCertifications);
-          setShowCertModal(true);
-        }
       } catch (e) {
         setError(e instanceof Error ? e.message : "Gagal menyimpan progres.");
       }
@@ -47,20 +38,13 @@ export default function MarkCompleteButton({
         disabled={completed || isPending}
         className={`rounded-md px-5 py-2 text-sm font-medium transition-colors ${
           completed
-            ? "border border-[#238636]/40 bg-[#238636]/10 text-[#3FB950]"
-            : "bg-[#F0883E] text-[#0D1117] hover:bg-[#F0883E]/90 disabled:opacity-60"
+            ? "border border-ok-strong/40 bg-ok-strong/10 text-ok"
+            : "bg-accent text-bg hover:bg-accent/90 disabled:opacity-60"
         }`}
       >
         {completed ? "✓ Selesai" : isPending ? "Menyimpan…" : "Tandai Selesai"}
       </button>
-      {error && <p className="text-xs text-[#F85149]">{error}</p>}
-
-      {showCertModal && (
-        <CertificateAwardedModal
-          certifications={newCertifications}
-          onClose={() => setShowCertModal(false)}
-        />
-      )}
+      {error && <p className="text-xs text-danger">{error}</p>}
     </div>
   );
 }

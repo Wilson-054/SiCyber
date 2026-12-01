@@ -5,7 +5,7 @@ import "./fx.css";
 import type { BasePayload, BaseVariant, Rule, ShellLabels, TourStep } from "./types";
 import { AMBER, GREEN, OUTCOME, RED, TAG, type OutcomeStyle } from "./theme";
 import { useSeenOnce } from "./hooks";
-import { DangerBadge } from "../../../ui";
+import { Card, DangerBadge, GhostButton, OutcomePill, PanelHeader } from "../../../ui";
 
 /* ------------------------------------------------------------------ */
 /* Cangkang bersama semua template simulasi.                            */
@@ -136,13 +136,41 @@ function scoreOf(variant: BaseVariant, payloads: BasePayload[], L: ShellLabels) 
   return { text: template.replace("{n}", String(through)).replace("{total}", String(known.length)), color };
 }
 
+/* Penanda highlight: teks di antara *...* diberi warna oranye, di baris mana pun
+   dan di posisi mana pun (awal, tengah, akhir). Contoh: "// *comment.ejs*".
+   - Pasangan * harus berada di baris yang sama.
+   - Jumlah * ganjil dalam satu baris (tidak berpasangan): baris ditampilkan apa adanya.
+   - Untuk menampilkan * sungguhan di kode, tulis \* (di JSON: "\\*"). */
+const STAR = /(?<!\\)\*/;
+const unescapeStar = (s: string) => s.replace(/\\\*/g, "*");
+
+function parseSegments(text: string): { text: string; mark: boolean }[] {
+  const parts = text.split(STAR);
+  // Jumlah * ganjil berarti parts genap: tidak berpasangan, tampilkan literal.
+  if (parts.length % 2 === 0) return [{ text: unescapeStar(text), mark: false }];
+  return parts
+    .map((part, i) => ({ text: unescapeStar(part), mark: i % 2 === 1 }))
+    .filter((s) => s.text !== "");
+}
+
+// Teks baris tanpa penanda, dipakai untuk membandingkan dengan baseline.
+const stripMarks = (s: string) =>
+  parseSegments(s)
+    .map((x) => x.text)
+    .join("");
+
 // Tiap baris kode ditandai berubah bila tidak ada di implementasi pertama (baseline).
+// Penanda * dibuang dulu sebelum membandingkan, jadi tidak memengaruhi diff.
 function diffLines(variant: BaseVariant, baseline: BaseVariant) {
-  const known = new Set(baseline.code.split("\n").map((l) => l.trim()));
-  return variant.code.split("\n").map((text) => ({
-    text,
-    changed: variant.id !== baseline.id && text.trim() !== "" && !known.has(text.trim()),
-  }));
+  const known = new Set(baseline.code.split("\n").map((l) => stripMarks(l).trim()));
+  return variant.code.split("\n").map((raw) => {
+    const clean = stripMarks(raw).trim();
+    return {
+      segments: parseSegments(raw),
+      empty: clean === "",
+      changed: variant.id !== baseline.id && clean !== "" && !known.has(clean),
+    };
+  });
 }
 
 /* ---------------- 4. Bagian tampilan ---------------- */
@@ -275,11 +303,8 @@ function CodePanel({ variant, baseline }: { variant: BaseVariant; baseline: Base
   const hasChanged = lines.some((l) => l.changed);
 
   return (
-    <div
-      className="overflow-hidden rounded-lg border border-line bg-surface"
-      style={{ borderLeft: `4px solid ${tag.color}` }}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5 text-xs text-muted">
+    <Card className="overflow-hidden" style={{ borderLeft: `4px solid ${tag.color}` }}>
+      <PanelHeader className="justify-between">
         <span className="font-medium text-fg">{variant.label}</span>
         {hasChanged && (
           <span className="flex items-center gap-1.5">
@@ -287,7 +312,7 @@ function CodePanel({ variant, baseline }: { variant: BaseVariant; baseline: Base
             baris yang berubah dari kode awal
           </span>
         )}
-      </div>
+      </PanelHeader>
       <div className="py-3 font-mono text-[13px] leading-6 sm:text-sm">
         {lines.map((l, i) => (
           <div
@@ -297,11 +322,21 @@ function CodePanel({ variant, baseline }: { variant: BaseVariant; baseline: Base
               l.changed ? "border-accent bg-accent/10 text-fg" : "border-transparent text-fg-soft"
             }`}
           >
-            {l.text === "" ? " " : l.text}
+            {l.empty
+              ? " "
+              : l.segments.map((s, j) =>
+                  s.mark ? (
+                    <strong key={j} className="font-bold text-orange-300">
+                      {s.text}
+                    </strong>
+                  ) : (
+                    <span key={j}>{s.text}</span>
+                  ),
+                )}
           </div>
         ))}
       </div>
-    </div>
+    </Card>
   );
 }
 
@@ -309,9 +344,9 @@ function CodePanel({ variant, baseline }: { variant: BaseVariant; baseline: Base
 function Verdict({ variant, score }: { variant: BaseVariant; score: { text: string; color: string } }) {
   const tag = TAG[variant.tag] ?? TAG.weak;
   return (
-    <div
+    <Card
       aria-live="polite"
-      className="flex flex-col gap-4 rounded-lg border border-line bg-surface p-5 lg:flex-row lg:items-start lg:gap-8"
+      className="flex flex-col gap-4 p-5 lg:flex-row lg:items-start lg:gap-8"
       style={{ borderLeft: `4px solid ${tag.color}` }}
     >
       <div className="flex flex-wrap items-center gap-3 lg:w-72 lg:shrink-0 lg:flex-col lg:items-start">
@@ -323,11 +358,11 @@ function Verdict({ variant, score }: { variant: BaseVariant; score: { text: stri
         )}
       </div>
       <p className="min-w-0 flex-1 text-base leading-relaxed text-fg">{variant.explanation}</p>
-    </div>
+    </Card>
   );
 }
 
-// Daftar skenario: ketuk untuk memfokuskan dan membuka latarnya.
+// Daftar skenario: tombol eksplisit untuk memilih payload dan membuka detailnya.
 function ScenarioList({
   payloads,
   variant,
@@ -355,20 +390,13 @@ function ScenarioList({
           const res = variant.results[p.id];
           const o: OutcomeStyle | undefined = res ? OUTCOME[res.outcome] : undefined;
           const open = openId === p.id;
+          const active = p.id === focusId;
           return (
             <li
               key={p.id}
-              className={`rounded-lg border bg-surface ${p.id === focusId ? "border-accent/50" : "border-line"}`}
+              className={`rounded-lg border bg-surface ${active ? "border-accent/50" : "border-line"}`}
             >
-              <button
-                type="button"
-                aria-expanded={open}
-                onClick={() => {
-                  onPick(p.id);
-                  setOpenId(open ? null : p.id);
-                }}
-                className="flex w-full items-start gap-3 p-3.5 text-left"
-              >
+              <div className="flex items-start gap-3 p-3.5 pb-2">
                 <DangerBadge className="mt-0.5 shrink-0 text-xs">{p.id.toUpperCase()}</DangerBadge>
                 {rawMono ? (
                   <code
@@ -381,32 +409,80 @@ function ScenarioList({
                 ) : (
                   <span className="min-w-0 flex-1 break-words text-sm text-accent">{p.raw}</span>
                 )}
-                <span aria-hidden="true" className="shrink-0 text-base text-muted">
-                  {open ? "−" : "+"}
-                </span>
-              </button>
+              </div>
 
-              <div className="space-y-2 px-3.5 pb-3.5">
+              <div className="space-y-2 px-3.5">
                 {res && o ? (
                   <>
-                    <span
-                      className={`inline-block rounded-full border px-2.5 py-0.5 text-xs font-medium ${o.cls}`}
-                    >
-                      {res.label ?? o.label}
-                    </span>
+                    <OutcomePill className={o.cls}>{res.label ?? o.label}</OutcomePill>
                     <p className="text-sm leading-relaxed text-fg-soft">{res.reason}</p>
                   </>
                 ) : (
                   <p className="text-sm text-muted">{L.missing}</p>
                 )}
-
-                {open && (
-                  <div className="border-t border-line pt-2">
-                    <p className="mb-1 text-sm font-medium text-fg">{L.detail}</p>
-                    <p className="text-sm leading-relaxed text-fg-soft">{p.explains}</p>
-                  </div>
-                )}
               </div>
+
+              {/* Aksi eksplisit: pilih untuk simulasi, atau buka detail */}
+              <div className="flex flex-wrap items-center gap-2 p-3.5 pt-3">
+                <button
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onPick(p.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-xs font-medium transition-colors ${
+                    active
+                      ? "border-accent bg-accent text-bg"
+                      : "border-accent/50 text-accent hover:bg-accent/10"
+                  }`}
+                >
+                  {active ? (
+                    <svg
+                      viewBox="0 0 16 16"
+                      className="h-3.5 w-3.5"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M3 8.5l3.2 3L13 4.5" />
+                    </svg>
+                  ) : (
+                    <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="currentColor" aria-hidden="true">
+                      <path d="M5 3.2v9.6a.6.6 0 0 0 .9.5l7.6-4.8a.6.6 0 0 0 0-1L5.9 2.7a.6.6 0 0 0-.9.5z" />
+                    </svg>
+                  )}
+                  {active ? "Sedang ditampilkan" : "Tampilkan di simulasi"}
+                </button>
+
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  onClick={() => setOpenId(open ? null : p.id)}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-line px-3 py-2 text-xs text-fg-soft transition-colors hover:border-muted hover:text-fg"
+                >
+                  {open ? "Sembunyikan detail" : L.detail}
+                  <svg
+                    viewBox="0 0 16 16"
+                    className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`}
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M4 6l4 4 4-4" />
+                  </svg>
+                </button>
+              </div>
+
+              {open && (
+                <div className="border-t border-line px-3.5 py-3">
+                  <p className="mb-1 text-sm font-medium text-fg">{L.detail}</p>
+                  <p className="text-sm leading-relaxed text-fg-soft">{p.explains}</p>
+                </div>
+              )}
             </li>
           );
         })}
@@ -435,7 +511,7 @@ function Matrix({
 
   return (
     <div>
-      <div className="overflow-hidden rounded-lg border border-line bg-surface">
+      <Card className="overflow-hidden">
         <div
           className="grid items-center gap-x-2 border-b border-line px-4 py-2 text-xs text-muted"
           style={cols}
@@ -480,7 +556,7 @@ function Matrix({
             </button>
           );
         })}
-      </div>
+      </Card>
       <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
         <span className="flex items-center gap-1.5">
           <span className="inline-block h-2.5 w-2.5 rounded-full bg-danger" />
@@ -510,7 +586,7 @@ function Rules({
       {rules.map((r, i) => {
         const proof = variants.find((v) => v.id === r.proof);
         return (
-          <div key={i} className="flex gap-3 rounded-lg border border-line bg-surface p-4">
+          <Card key={i} className="flex gap-3 p-4">
             <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/15 font-mono text-xs text-accent">
               {i + 1}
             </span>
@@ -527,26 +603,35 @@ function Rules({
                 </button>
               )}
             </div>
-          </div>
+          </Card>
         );
       })}
     </div>
   );
 }
 
-// Bagian sekunder dilipat dengan elemen HTML bawaan, jadi tanpa state.
 function Fold({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
     <details className="group rounded-lg border border-line bg-surface/40">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium text-fg">
-        <span>
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium text-fg [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0">
           {title} {hint && <span className="font-normal text-muted">{hint}</span>}
         </span>
-        <span aria-hidden="true" className="text-muted group-open:hidden">
-          +
-        </span>
-        <span aria-hidden="true" className="hidden text-muted group-open:inline">
-          −
+        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-line px-3 py-1.5 text-xs font-medium text-fg-soft transition-colors group-hover:border-muted group-hover:text-fg group-open:border-accent/50 group-open:text-accent">
+          <span className="group-open:hidden">Buka</span>
+          <span className="hidden group-open:inline">Tutup</span>
+          <svg
+            viewBox="0 0 16 16"
+            className="h-3.5 w-3.5 transition-transform group-open:rotate-180"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M4 6l4 4 4-4" />
+          </svg>
         </span>
       </summary>
       <div className="p-4 pt-1">{children}</div>
@@ -575,23 +660,17 @@ export function VizFrame({
   children: ReactNode;
 }) {
   return (
-    <div className="flex h-full flex-col rounded-lg border border-line bg-surface">
-      <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5 text-xs text-muted">
+    <Card className="flex h-full flex-col">
+      <PanelHeader>
         <span className="font-medium text-fg">{title}</span>
         <DangerBadge>{payloadId.toUpperCase()}</DangerBadge>
         <span className="flex-1">{hint}</span>
-        <button
-          type="button"
-          onClick={onReplay}
-          className="rounded border border-line px-3 py-2 text-xs text-muted transition-colors hover:border-accent hover:text-accent"
-        >
-          Putar ulang
-        </button>
-      </div>
+        <GhostButton onClick={onReplay}>Putar ulang</GhostButton>
+      </PanelHeader>
       <div key={animKey} className={`flex flex-1 flex-col p-4 ${centered ? "justify-center" : ""}`}>
         {children}
       </div>
-    </div>
+    </Card>
   );
 }
 
@@ -714,7 +793,7 @@ export default function SimulationShell<C extends SimBase>({
           />
         </Fold>
         {rules.length > 0 && (
-          <Fold title="Aturan untuk developer">
+          <Fold title="Guideline untuk developer">
             <Rules rules={rules} variants={variants} onProof={selectVariant} />
           </Fold>
         )}

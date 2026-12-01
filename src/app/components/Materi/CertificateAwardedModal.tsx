@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import ModalDialog from "@/app/components/ui/ModalDialog";
-import type { AwardedCertification } from "@/../utils/certifications";
+import type { UserCertificate } from "@/../utils/certifications";
 
 export default function CertificateAwardedModal({
   certifications,
   onClose,
 }: {
-  certifications: AwardedCertification[];
+  certifications: UserCertificate[];
   onClose: () => void;
 }) {
   if (certifications.length === 0) return null;
@@ -48,6 +48,7 @@ export default function CertificateAwardedModal({
             Lihat Sertifikat Saya
           </Link>
           <button
+            type="button"
             onClick={onClose}
             className="py-2 text-xs text-muted transition-colors hover:text-fg-soft"
           >

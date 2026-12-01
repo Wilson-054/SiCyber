@@ -3,32 +3,47 @@
 import Link from "next/link";
 import ModalDialog from "@/app/components/ui/ModalDialog";
 
-type RecommendedCategory = { id: string; code: string; name: string } | null;
+type RecommendedCategory = { code: string; name: string } | null;
 
 export default function NextCategoryPrompt({
   recommended,
+  certificateCode,
+  certificateName,
+  newlyEarned,
   onClose,
 }: {
   recommended: RecommendedCategory;
+  certificateCode: string;
+  certificateName: string;
+  newlyEarned: boolean;
   onClose: () => void;
 }) {
   return (
     <ModalDialog onClose={onClose} labelledBy="next-category-title">
-      <div className="rounded-2xl border border-[#21262D] bg-[#0D1117] p-6 shadow-xl">
-        <p className="font-mono text-xs uppercase tracking-widest text-[#F0883E]">Kategori Selesai</p>
+      <div className="rounded-2xl border border-line bg-bg p-6 shadow-xl">
+        <p className="font-mono text-xs uppercase tracking-widest text-accent">Kategori Selesai</p>
 
-        <h2 id="next-category-title" className="mt-2 text-lg font-semibold text-[#E6EDF3]">
+        <h2 id="next-category-title" className="mt-2 text-lg font-semibold text-fg">
           Kamu sudah menyelesaikan seluruh materi kategori ini.
         </h2>
 
+        <div className="mt-4 rounded-md border border-ok/40 bg-ok-strong/10 px-4 py-3">
+          <p className="text-sm font-medium text-ok">
+            {newlyEarned
+              ? `Sertifikat ${certificateCode} sudah terbit`
+              : `Sertifikat ${certificateCode} sudah kamu miliki`}
+          </p>
+          <p className="mt-1 text-sm text-fg-soft">{certificateName}</p>
+        </div>
+
         {recommended ? (
-          <p className="mt-3 text-sm leading-relaxed text-[#8B949E]">
+          <p className="mt-3 text-sm leading-relaxed text-muted">
             Berdasarkan hasil onboarding kamu, kami merekomendasikan lanjut ke{" "}
-            <span className="font-medium text-[#E6EDF3]">{recommended.name}</span> ({recommended.code}).
+            <span className="font-medium text-fg">{recommended.name}</span> ({recommended.code}).
           </p>
         ) : (
-          <p className="mt-3 text-sm leading-relaxed text-[#8B949E]">
-            Belum ada rekomendasi kategori berikutnya. Kamu bisa memilih sendiri dari daftar kategori.
+          <p className="mt-3 text-sm leading-relaxed text-muted">
+            Kamu sudah menyelesaikan semua kategori. Kamu bisa membuka kembali materi mana pun dari daftar kategori.
           </p>
         )}
 
@@ -36,15 +51,22 @@ export default function NextCategoryPrompt({
           {recommended && (
             <Link
               href={`/materi/${recommended.code}`}
-              className="rounded-md bg-[#F0883E] py-3 text-center text-sm font-medium text-[#0D1117] transition-colors hover:bg-[#F0883E]/90"
+              className="rounded-md bg-accent py-3 text-center text-sm font-medium text-bg transition-colors hover:bg-accent/90"
             >
               Lanjut ke {recommended.name}
             </Link>
           )}
 
           <Link
+            href="/sertifikat"
+            className="rounded-md border border-ok/50 py-3 text-center text-sm text-ok transition-colors hover:bg-ok-strong/10"
+          >
+            Lihat sertifikat
+          </Link>
+
+          <Link
             href="/materi"
-            className="rounded-md border border-[#21262D] py-3 text-center text-sm text-[#C9D1D9] transition-colors hover:border-[#F0883E] hover:text-[#F0883E]"
+            className="rounded-md border border-line py-3 text-center text-sm text-fg-soft transition-colors hover:border-accent hover:text-accent"
           >
             Pilih kategori lain sendiri
           </Link>
@@ -52,7 +74,7 @@ export default function NextCategoryPrompt({
           <button
             type="button"
             onClick={onClose}
-            className="py-3 text-xs text-[#8B949E] transition-colors hover:text-[#C9D1D9]"
+            className="py-3 text-xs text-muted transition-colors hover:text-fg-soft"
           >
             Tutup
           </button>
