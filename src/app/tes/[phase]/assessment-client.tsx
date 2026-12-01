@@ -103,7 +103,7 @@ export default function AssessmentClient({
   quizId: string;
   phase: AssessmentPhase;
   questionCount: number;
-  durationMinutes: number;
+  durationMinutes: number | null;
   initialStatus: AttemptStatus;
   initialHasOpenAttempt: boolean;
   initialCompleted: boolean;
@@ -302,7 +302,7 @@ export default function AssessmentClient({
 
     setQuestions(res.questions);
     setInitialAnswers(res.draftAnswers);
-    setExpiresAtMs(new Date(res.expiresAt).getTime());
+    setExpiresAtMs(res.expiresAt ? new Date(res.expiresAt).getTime() : null);
     setRemainingMs(null);
     setStatus(res.status);
     setHasOpen(true);
@@ -340,8 +340,9 @@ export default function AssessmentClient({
         <ul className="mt-3 space-y-2 text-sm leading-relaxed text-fg-soft">
           <li>{questionCount} soal pilihan ganda, ditampilkan dalam satu halaman.</li>
           <li>
-            Waktu {durationMinutes} menit. Saat waktu habis, jawaban yang sudah terisi langsung
-            dikirim dan soal kosong dihitung salah.
+            {durationMinutes == null
+              ? "Tidak ada batas waktu. Kerjakan dengan tenang sampai kamu siap mengirim jawaban."
+              : `Waktu ${durationMinutes} menit. Saat waktu habis, jawaban yang sudah terisi langsung dikirim dan soal kosong dihitung salah.`}
           </li>
           <li>
             Tes ini hanya dapat dikerjakan satu kali. Percobaan terpakai begitu kamu menekan Mulai.
@@ -400,6 +401,7 @@ export default function AssessmentClient({
   return (
     <div>
       <div className="sticky top-0 z-10 -mx-6 mb-6 border-b border-line bg-bg/95 px-6 py-3 backdrop-blur">
+        {expiresAtMs != null && (
         <div className="flex items-center justify-between gap-4">
           <p className="text-sm text-muted">
             {locked && remainingMs === 0 ? "Waktu habis. Mengirim jawabanmu…" : "Sisa waktu"}
@@ -413,6 +415,7 @@ export default function AssessmentClient({
             {remainingMs == null ? "--:--" : formatClock(remainingMs)}
           </p>
         </div>
+        )}
         <p className="mt-1 text-xs text-muted">
           Meninggalkan halaman: {tabSwitches} dari {MAX_TAB_SWITCHES}
         </p>

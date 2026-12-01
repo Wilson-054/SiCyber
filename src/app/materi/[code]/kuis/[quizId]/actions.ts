@@ -34,7 +34,8 @@ export type StartQuizResult =
   | {
       ok: true;
       attemptId: string;
-      expiresAt: string;
+      // null = waktu tidak terbatas.
+      expiresAt: string | null;
       questions: QuizQuestionDTO[];
       status: AttemptStatus;
       draftAnswers: Record<string, string>;
@@ -223,7 +224,7 @@ async function resolveStartableQuiz(
   const meta = await getQuizById(supabase, quizId);
   if (meta && isAssessmentKind(meta.kind)) {
     const attempts = await loadAttempts(supabase, userId, meta.id);
-    const access = await getAssessmentAccess(supabase, userId, meta, attempts);
+    const access = await getAssessmentAccess(supabase, userId, { id: meta.id, kind: meta.kind }, attempts);
     if (access.status === "locked") return { ok: false, error: access.message };
     return { ok: true, quiz: meta };
   }
@@ -264,7 +265,7 @@ export async function startQuiz(quizId: string): Promise<StartQuizResult> {
   const open = attempts.find((a) => !a.submitted_at);
   if (open) {
     // Percobaan masih berjalan: lanjutkan dengan urutan soal yang sama.
-    if (open.expires_at && new Date(open.expires_at).getTime() >= nowMs) {
+    if (open.expires_at == null || new Date(open.expires_at).getTime() >= nowMs) {
       // Melanjutkan berarti user sempat meninggalkan halaman (reload, tab ditutup,
       // pindah halaman): dihitung satu kali, lalu batas dicek sebelum dilanjutkan.
       const count = await incrementTabSwitches(supabase, open.id, open.tab_switches ?? 0);
@@ -318,7 +319,10 @@ export async function startQuiz(quizId: string): Promise<StartQuizResult> {
     };
   }
 
-  const expiresAt = new Date(nowMs + quizDurationMs(quiz.durationMinutes)).toISOString();
+  const expiresAt =
+    quiz.durationMinutes == null
+      ? null
+      : new Date(nowMs + quizDurationMs(quiz.durationMinutes)).toISOString();
   const { data: inserted, error: insertError } = await supabase
     .from("quiz_results")
     .insert({
@@ -413,7 +417,7 @@ export async function submitQuiz(
   const { score, total, review, stored } = scoreAnswers(questions, answers ?? {});
 
   const nowMs = Date.now();
-  const expiresMs = open.expires_at ? new Date(open.expires_at).getTime() : 0;
+  const expiresMs = open.expires_at ? new Date(open.expires_at).getTime() : null;
 
   const { data: updated, error: updateError } = await supabase
     .from("quiz_results")
@@ -447,7 +451,7 @@ export async function submitQuiz(
     score,
     total,
     passed,
-    timedOut: nowMs > expiresMs,
+    timedOut: expiresMs !== null && nowMs > expiresMs,
     tabLimitReached: isTabLimitReached(open.tab_switches),
     // Tes awal/akhir tidak menampilkan kunci jawaban, jadi tidak ikut dikirim ke klien.
     review: isAssessmentKind(quiz.kind) ? {} : review,
