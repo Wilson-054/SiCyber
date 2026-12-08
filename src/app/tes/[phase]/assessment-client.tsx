@@ -35,7 +35,11 @@ function formatClock(ms: number): string {
 }
 
 function ScoreLine({ label, value }: { label: string; value: AssessmentScore | null }) {
-  const percent = value && value.total > 0 ? Math.round((value.score * 100) / value.total) : null;
+  // Dibulatkan ke 1 angka di belakang koma.
+  const percent =
+    value && value.total > 0
+      ? (Math.round((value.score * 1000) / value.total) / 10).toLocaleString("id-ID")
+      : null;
   return (
     <div className="flex items-baseline justify-between gap-4 border-b border-line py-3 last:border-b-0">
       <span className="text-sm text-fg-soft">{label}</span>

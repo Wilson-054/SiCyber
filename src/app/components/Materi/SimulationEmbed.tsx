@@ -35,7 +35,6 @@ const DepTree = dynamic(() => import("./sim/templates/DepTreeSimulation"), { loa
 const Boundary = dynamic(() => import("./sim/templates/BoundarySimulation"), { loading });
 const Fault = dynamic(() => import("./sim/templates/FaultSimulation"), { loading });
 
-// Config dipersempit ke tipe template-nya tanpa pemeriksaan runtime: kamu yang menjamin bentuknya.
 const TEMPLATES: Record<string, (config: unknown) => ReactNode> = {
   pipeline: (c) => <Pipeline config={c as PipelineConfig} />,
   logfile: (c) => <LogFile config={c as LogConfig} />,
