@@ -341,9 +341,6 @@ const CELL: Record<Cell, { color: string; label: string; mark: string }> = {
   dead: { color: LINE, label: "tidak dilayani", mark: "–" },
 };
 
-// Kartu status server. Dua kartu ditumpuk di sel grid yang sama: kartu "HIDUP" di bawah, kartu akhir
-// (MATI / macet) di atas. Kartu atas muncul seketika (durasi 1 ms, bukan fade) dan latarnya buram penuh,
-// jadi teks "HIDUP" dan "MATI" tidak pernah terlihat bersamaan. Tanpa state.
 function StatusCard({
   color,
   border,
@@ -693,8 +690,6 @@ function Arrow({ x, y, color, angle = 0 }: { x: number; y: number; color: string
   );
 }
 
-// Peta mengalir ke kanan: penyerang, server aplikasi, gerbang, lalu tujuan. Tiap bagian muncul berurutan
-// (fade saja, tanpa paket bergerak). Gerbang menyatakan DITERUSKAN atau DITAHAN dengan kata dan tanda.
 function NetworkViz({ result, data: w }: VizProps<Network>) {
   const tgt = NET[w.target];
   const internal = w.target !== "public";

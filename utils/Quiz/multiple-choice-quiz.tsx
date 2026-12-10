@@ -1,25 +1,5 @@
 'use client'
 
-// Save as: utils/Quiz/multiple-choice-quiz.tsx (MENGGANTIKAN versi lama)
-//
-// Modul pilihan ganda universal. Tetap TIDAK tahu soal Supabase, penilaian,
-// atau routing: ia menampilkan soal, mengumpulkan jawaban, lalu memanggil
-// onFinish(answers).
-//
-// Dua layout:
-//   layout="wizard" (default) : satu soal per layar. Perilaku lama, dipakai
-//                               onboarding. TIDAK berubah.
-//   layout="list"             : semua soal dalam satu halaman, tombol kirim
-//                               aktif setelah semua soal terjawab.
-//
-// Mode review (hanya layout list): beri prop `review` setelah jawaban
-// dinilai oleh pemanggil. Pilihan dikunci, jawaban benar/salah ditandai, dan
-// penjelasan ditampilkan di bawah tiap soal. Kunci jawaban datang dari
-// pemanggil, komponen ini tidak pernah menghitung benar/salah sendiri.
-//
-// Komponen ini generik: soal cukup punya id, question_text, dan quiz_options
-// (id, option_text, order_index). QuizQuestion lama otomatis cocok.
-
 import { useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -39,12 +19,8 @@ export interface ChoiceReview {
   explanation?: string | null
 }
 
-/** questionId -> kunci + penjelasan. Diisi pemanggil setelah penilaian. */
 export type ReviewMap = Record<string, ChoiceReview>
 
-// Keadaan visual satu pilihan jawaban, dipakai bersama oleh layout wizard dan
-// list. Kelas ditulis utuh (tidak dirakit dari string) supaya terdeteksi
-// saat build.
 const OPTION = {
   idle: 'border-line text-fg-soft hover:border-muted',
   selected: 'border-accent bg-accent/10 text-accent',
@@ -53,37 +29,26 @@ const OPTION = {
   dim: 'border-line text-muted',
 } as const
 
-// ---------------------------------------------------------------------------
-// Render markdown untuk teks soal, opsi, dan penjelasan.
-// question_text boleh berisi blok kode berpagar (```bahasa) dan kode inline
-// (`kode`). Opsi dan penjelasan hanya menerima format inline, karena opsi
-// berada di dalam <button> (tidak boleh memuat <p> atau <pre>).
-// ---------------------------------------------------------------------------
 
 const INLINE_CODE =
   'rounded bg-surface px-1.5 py-0.5 font-mono text-[0.85em] text-accent'
 
-// react-markdown menyertakan prop `node` pada komponen kustom. Dibuang di sini
-// supaya tidak ikut tertulis sebagai atribut di elemen DOM.
 type Md<T extends keyof React.JSX.IntrinsicElements> = React.ComponentProps<T> & {
   node?: unknown
 }
 
 const questionComponents = {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   p: ({ node, ...props }: Md<'p'>) => (
     <p className="mb-3 whitespace-pre-line last:mb-0" {...props} />
   ),
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   code: ({ node, ...props }: Md<'code'>) => <code className={INLINE_CODE} {...props} />,
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+
   pre: ({ node, ...props }: Md<'pre'>) => (
     <pre
       className="my-3 overflow-x-auto rounded-md border border-line bg-surface p-4 font-mono text-xs font-normal leading-relaxed text-fg-soft [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-xs [&_code]:text-fg-soft"
       {...props}
     />
   ),
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   strong: ({ node, ...props }: Md<'strong'>) => (
     <strong className="font-semibold text-fg" {...props} />
   ),
@@ -98,7 +63,6 @@ const inlineComponents = {
   strong: ({ node, ...props }: Md<'strong'>) => <strong {...props} />,
 }
 
-/** Soal lengkap: paragraf + blok kode. */
 function QuestionText({ text, className }: { text: string; className?: string }) {
   return (
     <div className={className}>
@@ -109,7 +73,6 @@ function QuestionText({ text, className }: { text: string; className?: string })
   )
 }
 
-/** Teks satu baris (opsi, penjelasan): hanya kode inline, tanpa elemen blok. */
 function InlineMd({ text }: { text: string }) {
   return (
     <ReactMarkdown
@@ -123,7 +86,6 @@ function InlineMd({ text }: { text: string }) {
   )
 }
 
-/** Versi teks polos untuk aria-label: buang pagar kode dan backtick. */
 function plainText(text: string): string {
   return text
     .replace(/```[^\n]*\n([\s\S]*?)```/g, '$1')
@@ -163,9 +125,6 @@ export default function MultipleChoiceQuiz<Q extends ChoiceQuestion = QuizQuesti
   return props.layout === 'list' ? <QuizList {...props} /> : <QuizWizard {...props} />
 }
 
-// ===========================================================================
-// Layout wizard (perilaku lama, tidak diubah)
-// ===========================================================================
 
 function QuizWizard<Q extends ChoiceQuestion>({
   questions,
@@ -286,11 +245,6 @@ function QuizWizard<Q extends ChoiceQuestion>({
     </div>
   )
 }
-
-// ===========================================================================
-// Layout list: semua soal satu halaman, dengan mode review
-// ===========================================================================
-
 function QuizList<Q extends ChoiceQuestion>({
   questions,
   onFinish,

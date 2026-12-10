@@ -1,9 +1,5 @@
 import { useEffect, useState, type RefObject } from "react";
 
-// True begitu elemen pertama kali terlihat di layar, dan tetap true sesudahnya.
-// Dipakai agar animasi pertama baru mulai saat pelajar menggulir simulasi ke layar.
-// threshold 0 + margin bawah: aman untuk panel yang lebih tinggi dari layar,
-// yang tidak akan pernah mencapai ambang rasio seperti 0,5.
 export function useSeenOnce(ref: RefObject<HTMLElement | null>): [boolean, (seen: boolean) => void] {
   const [seen, setSeen] = useState(false);
 

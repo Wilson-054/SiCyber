@@ -50,16 +50,6 @@ export function validateNewPassword(password: string, confirm: string): string |
   return null;
 }
 
-// ---- Penanda "baru lolos verifikasi kode reset" ---------------------------
-//
-// Cookie ini diset server action SETELAH verifyOtp berhasil, dan dibutuhkan
-// untuk membuka /new-password serta menjalankan aksi updatePassword. Isinya
-// "<userId>.<kedaluwarsa dalam ms>", terikat ke user yang sedang login.
-//
-// Catatan jujur: ini TIDAK ditandatangani, jadi ia membatasi ALUR di aplikasi
-// ini, bukan pengaman tingkat API. Siapa pun yang memegang token sesi tetap
-// bisa memanggil endpoint Supabase langsung. Kegunaannya: user yang sedang
-// login biasa tidak bisa ganti password lewat halaman ini tanpa kode baru.
 
 export const PW_RESET_COOKIE = "pw_reset_ok";
 export const PW_RESET_WINDOW_SECONDS = 10 * 60;

@@ -17,10 +17,6 @@ export type InfoExposureAttemptInput = {
   excess_fields: string;
 };
 
-// ---------------------------------------------------------------------------
-// Tahap 1: simulasi request ke endpoint profil (murni, tidak dihitung
-// sebagai attempt)
-// ---------------------------------------------------------------------------
 
 export type InfoExposureStage1FailureReason = "no_id_entered" | "same_as_own_id" | "id_not_found";
 
@@ -52,10 +48,6 @@ export function previewProfileRequest(
 
   return { ok: true, response: criteria.raw_response };
 }
-
-// ---------------------------------------------------------------------------
-// Tahap 2: penilaian jawaban 2a (CWE-200) dan 2b (CWE-201)
-// ---------------------------------------------------------------------------
 
 export function parseFieldList(raw: string): string[] {
   const parts = raw

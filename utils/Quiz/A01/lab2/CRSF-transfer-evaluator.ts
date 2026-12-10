@@ -1,11 +1,3 @@
-// Save as: utils/Quiz/A01/lab3/csrf-transfer-evaluator.ts
-
-// User menulis payload HTML bebas. Sukses kalau payload itu punya
-// struktur yang benar-benar akan memicu transfer otomatis tanpa
-// interaksi korban: form POST ke endpoint transfer, hidden input
-// dengan nilai tujuan penyerang & jumlah yang benar, dan trigger
-// auto-submit (bukan cuma tombol submit manual, karena korban tidak
-// akan pernah sengaja mengklik apapun).
 
 export type CsrfTransferCriteria = {
   type: "csrf_fund_transfer";

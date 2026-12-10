@@ -1,4 +1,4 @@
-// Save as: utils/Quiz/ReconsiderPrompt.tsx
+
 "use client";
 
 import Link from "next/link";

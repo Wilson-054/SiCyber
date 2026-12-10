@@ -12,7 +12,6 @@ export default function MarkCompleteButton({
   categoryId: string;
   categoryCode: string;
   initialCompleted: boolean;
-  /** Tidak lagi dipakai: prompt kategori berikutnya hanya muncul setelah post test. */
   isLastMaterial?: boolean;
 }) {
   const [completed, setCompleted] = useState(initialCompleted);

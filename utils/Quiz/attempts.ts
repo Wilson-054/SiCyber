@@ -61,10 +61,6 @@ const EVALUATORS = {
   },
 } satisfies { [T in CriteriaType]: Evaluator<T> };
 
-/**
- * Hasil evaluator + counters. Beri tipe lab-nya supaya hasilnya presisi:
- *   AttemptResult<"info_exposure_cwe200_cwe201">
- */
 export type AttemptResult<T extends CriteriaType = CriteriaType> = ReturnType<
   (typeof EVALUATORS)[T]
 > & { counters: ProgressCounters | null };
@@ -73,10 +69,6 @@ function isCriteriaType(type: unknown): type is CriteriaType {
   return typeof type === "string" && Object.hasOwn(EVALUATORS, type);
 }
 
-/**
- * `T` hanya petunjuk tipe untuk pemanggil (mis. submitAttempt<"info_exposure_cwe200_cwe201">);
- * yang menentukan evaluator di runtime tetap `success_criteria.type` dari DB.
- */
 export async function submitAttempt<T extends CriteriaType = CriteriaType>(
   categoryId: string,
   exerciseId: string,

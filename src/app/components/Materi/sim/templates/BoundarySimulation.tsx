@@ -81,25 +81,20 @@ export type BoundaryConfig = {
   labels?: Labels;
 };
 
-/* ---- Bantuan bersama ---- */
-
-// Persen transparansi untuk alpha().
 const BORDER_STRONG = 60;
 const BORDER = 53;
 const BORDER_SOFT = 40;
 const FILL = 9;
 const FILL_SOFT = 7;
 const FILL_FAINT = 5;
-
-// Hasil di gerbang: "stopped" ditahan, "bad" lolos dan berbahaya, "ok" lolos dan sah.
 type Verdict = "stopped" | "bad" | "ok";
 type Gate = {
   verdict: Verdict;
-  bad: boolean; // skenario berujung bahaya
-  stopper?: Guard; // penjaga yang menahan
-  ideal?: Guard; // penjaga yang seharusnya ada
-  crossed: boolean; // data lolos gerbang
-  tone: string; // merah bila bahaya, hijau bila aman
+  bad: boolean;
+  stopper?: Guard;
+  ideal?: Guard;
+  crossed: boolean;
+  tone: string;
 };
 
 function getGate(result: Result, payload: Payload, guards: Guard[]): Gate {
@@ -124,7 +119,6 @@ function gateLabel(gate: Gate): string {
   return "Tidak ada penjaga khusus, kiriman ini memang sah";
 }
 
-// Cap kecil berbingkai ("DITOLAK", "LOLOS", ...). Muncul dengan fx-in setelah `delay` ms.
 function Stamp({ text, color, delay = 0 }: { text: string; color: string; delay?: number }) {
   return (
     <span
@@ -200,17 +194,12 @@ function GuardPanel({ variant, guards, payload, result, animKey, L }: GuardPanel
     </Card>
   );
 }
-
-/* ---- Panel 2: satu visualisasi per skenario ---- */
-
-// `result` pasti ada: VizPanel menampilkan pesan "belum tersedia" sebelum memanggil visualisasi.
 type VizProps = { payload: Payload; result: Result; guards: Guard[] };
 
 const CAPTION = "text-sm leading-relaxed";
 const SMALL = "text-xs text-muted";
 const STEP_MS = 500; // jeda antar langkah
 
-/* zones: kotak data menuju gerbang, lalu menyeberang (fx-cross) atau memantul (fx-bounce) */
 
 const ARRIVE_MS = 1000; // harus sama dengan durasi .fx-cross dan .fx-bounce di fx.css
 
@@ -298,13 +287,11 @@ function ZonesViz({ payload, result, guards }: VizProps) {
   );
 }
 
-/* dump: yang dibaca penyerang dari tabel yang bocor */
 
 function DumpViz({ result }: VizProps) {
   const dump = result.dump;
   if (!dump) return <p className="text-sm text-muted">Skenario ini tidak punya tabel untuk dibaca.</p>;
 
-  // Nilai tersimpan yang kembar menandakan password yang sama.
   const counts = new Map<string, number>();
   for (const r of dump.rows) counts.set(r.stored, (counts.get(r.stored) ?? 0) + 1);
   const readable = dump.mode !== "opaque";
@@ -476,15 +463,12 @@ function StepsViz({ payload, result }: VizProps) {
   );
 }
 
-/* route: skrip atau pemetaan jahat membelokkan data ke tempat yang salah */
-
 const ROUTE_CAPTION: Record<Verdict, string> = {
   stopped: "Bagian dari luar tidak lolos pemeriksaan, jadi data tetap sampai ke tujuan yang benar.",
   bad: "Bagian dari luar mengubah tujuan data, dan data sampai ke penyerang.",
   ok: "Tidak ada yang berubah, data sampai ke tujuan yang benar.",
 };
 
-// Panah menyala hanya di jalur yang ditempuh (color = null berarti jalur tidak dipakai).
 function Arrow({ color, order }: { color: string | null; order: number }) {
   if (!color) {
     return (
@@ -505,13 +489,10 @@ function RouteViz({ payload, result, guards }: VizProps) {
   if (!r) return <p className="text-sm text-muted">Skenario ini tidak punya rute untuk digambarkan.</p>;
 
   const gate = getGate(result, payload, guards);
-  const hijacked = gate.verdict === "bad"; // data benar-benar dibelokkan
-
+  const hijacked = gate.verdict === "bad";
   let viaNote = "tidak ada yang berubah";
   if (gate.stopper) viaNote = `${gate.stopper.label}: perubahan ditolak`;
   else if (hijacked) viaNote = r.change;
-
-  // Urutan muncul: 0 data, 1 pengirim, 2 bagian dari luar, 3 tujuan, 4 keterangan.
   return (
     <div className="space-y-3">
       <div
@@ -593,9 +574,6 @@ function RouteViz({ payload, result, guards }: VizProps) {
   );
 }
 
-/* ---- Pemilih visualisasi dan panel pembungkusnya ---- */
-
-// Jenis visualisasi: yang tertulis di payload, atau ditebak dari data yang tersedia.
 function vizKindOf(payload: Payload): VizKind {
   if (payload.viz) return payload.viz;
   if (payload.file) return "filename";
@@ -623,7 +601,7 @@ type VizPanelProps = {
 };
 
 function VizPanel({ payload, result, guards, animKey, L, onReplay }: VizPanelProps) {
-  const Viz = VIZ[vizKindOf(payload)] ?? ZonesViz; // nilai viz tak dikenal jatuh ke zona
+  const Viz = VIZ[vizKindOf(payload)] ?? ZonesViz;
 
   return (
     <VizFrame title={L.vizTitle} hint={L.vizHint} payloadId={payload.id} animKey={animKey} onReplay={onReplay}>

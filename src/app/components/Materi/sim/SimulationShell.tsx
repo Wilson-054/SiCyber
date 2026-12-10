@@ -7,20 +7,6 @@ import { AMBER, GREEN, OUTCOME, RED, TAG, type OutcomeStyle } from "./theme";
 import { useSeenOnce } from "./hooks";
 import { Card, DangerBadge, GhostButton, OutcomePill, PanelHeader } from "../../../ui";
 
-/* ------------------------------------------------------------------ */
-/* Cangkang bersama semua template simulasi.                            */
-/* Cangkang memegang SEMUA state dan kerangka. Template hanya           */
-/* menyumbang dua slot: panel kanan dan (opsional) panel di bawah kode. */
-/*                                                                      */
-/* Isi file, dari atas ke bawah:                                        */
-/*   1. Tipe untuk template                                             */
-/*   2. State: satu reducer kecil                                       */
-/*   3. Fungsi turunan murni (tanpa React)                              */
-/*   4. Bagian tampilan, satu komponen per area layar                   */
-/*   5. SimulationShell: merangkai semuanya                             */
-/* ------------------------------------------------------------------ */
-
-/* ---------------- 1. Tipe untuk template ---------------- */
 
 export type SimBase = {
   payloads: BasePayload[];
@@ -29,17 +15,12 @@ export type SimBase = {
   rules?: Rule[];
 };
 
-// Apa yang diberikan cangkang kepada slot template.
 export type SimCtx<C extends SimBase> = {
   variant: C["variants"][number];
   payload: C["payloads"][number];
   result: C["variants"][number]["results"][string];
-  step: TourStep | null; // langkah pemandu yang sedang tampil, bila ada
+  step: TourStep | null;
   pickPayload: (id: string) => void;
-  /* Kunci untuk memutar ulang animasi: pasang sebagai `key` pada elemen yang harus
-     dipasang ulang (dan karena itu beranimasi lagi). animKey berubah saat implementasi
-     atau skenario berganti; variantKey hanya saat implementasi berganti. Keduanya juga
-     berubah saat "putar ulang" ditekan. */
   animKey: string;
   variantKey: string;
   replay: () => void;
@@ -49,29 +30,21 @@ type Props<C extends SimBase> = {
   config: C;
   labels: ShellLabels;
   controlsTitle: string;
-  /** Kelas grid dua kolom, mis. "lg:items-stretch" atau "lg:items-start". */
   gridClass?: string;
   leftClass?: string;
   rightClass?: string;
-  /** Tampilkan teks skenario dengan font monospace (payload mentah). */
   rawMono?: boolean;
-  /** Dengan rawMono: patahkan di mana saja (payload tanpa spasi). */
   rawBreakAll?: boolean;
   renderBelow?: (ctx: SimCtx<C>) => ReactNode;
   renderRight: (ctx: SimCtx<C>) => ReactNode;
 };
 
-/* ---------------- 2. State ---------------- */
-
-/* Satu sumber kebenaran untuk "apa yang sedang dilihat pelajar".
-   Langkah pemandu menulis ke variantId dan focusId yang sama dengan pilihan manual,
-   jadi keluar dari pemandu tidak perlu menyalin apa-apa: cukup tourStep jadi null. */
 type View = {
   variantId: string;
-  focusId: string | null; // null = otomatis (skenario pertama yang berujung buruk)
-  tourStep: number | null; // null = pemandu tidak berjalan
-  visited: string[]; // implementasi yang sudah dicoba, untuk mengisi matriks
-  runKey: number; // naik tiap animasi harus diputar ulang
+  focusId: string | null;
+  tourStep: number | null;
+  visited: string[];
+  runKey: number;
 };
 
 type Action =
@@ -114,10 +87,6 @@ function reducer(s: View, a: Action): View {
   }
 }
 
-/* ---------------- 3. Fungsi turunan murni ---------------- */
-
-// Skenario yang ditampilkan bila pelajar belum memilih: yang pertama berujung buruk,
-// karena itu yang paling menarik. Kalau tidak ada, skenario pertama.
 function pickAutoFocus(variant: BaseVariant, payloads: BasePayload[]): string {
   const bad = payloads.find((p) => {
     const r = variant.results[p.id];
@@ -126,7 +95,6 @@ function pickAutoFocus(variant: BaseVariant, payloads: BasePayload[]): string {
   return (bad ?? payloads[0]).id;
 }
 
-// Teks dan warna banner verdict, diturunkan dari hasil (tanpa data tambahan).
 function scoreOf(variant: BaseVariant, payloads: BasePayload[], L: ShellLabels) {
   const known = payloads.filter((p) => variant.results[p.id]);
   const through = known.filter((p) => variant.results[p.id]?.outcome !== "neutralized").length;
@@ -136,31 +104,22 @@ function scoreOf(variant: BaseVariant, payloads: BasePayload[], L: ShellLabels) 
   return { text: template.replace("{n}", String(through)).replace("{total}", String(known.length)), color };
 }
 
-/* Penanda highlight: teks di antara *...* diberi warna oranye, di baris mana pun
-   dan di posisi mana pun (awal, tengah, akhir). Contoh: "// *comment.ejs*".
-   - Pasangan * harus berada di baris yang sama.
-   - Jumlah * ganjil dalam satu baris (tidak berpasangan): baris ditampilkan apa adanya.
-   - Untuk menampilkan * sungguhan di kode, tulis \* (di JSON: "\\*"). */
 const STAR = /(?<!\\)\*/;
 const unescapeStar = (s: string) => s.replace(/\\\*/g, "*");
 
 function parseSegments(text: string): { text: string; mark: boolean }[] {
   const parts = text.split(STAR);
-  // Jumlah * ganjil berarti parts genap: tidak berpasangan, tampilkan literal.
   if (parts.length % 2 === 0) return [{ text: unescapeStar(text), mark: false }];
   return parts
     .map((part, i) => ({ text: unescapeStar(part), mark: i % 2 === 1 }))
     .filter((s) => s.text !== "");
 }
 
-// Teks baris tanpa penanda, dipakai untuk membandingkan dengan baseline.
 const stripMarks = (s: string) =>
   parseSegments(s)
     .map((x) => x.text)
     .join("");
 
-// Tiap baris kode ditandai berubah bila tidak ada di implementasi pertama (baseline).
-// Penanda * dibuang dulu sebelum membandingkan, jadi tidak memengaruhi diff.
 function diffLines(variant: BaseVariant, baseline: BaseVariant) {
   const known = new Set(baseline.code.split("\n").map((l) => stripMarks(l).trim()));
   return variant.code.split("\n").map((raw) => {
@@ -173,7 +132,6 @@ function diffLines(variant: BaseVariant, baseline: BaseVariant) {
   });
 }
 
-/* ---------------- 4. Bagian tampilan ---------------- */
 
 const navBtn =
   "rounded-md border px-3.5 py-2 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40";
@@ -240,7 +198,6 @@ function Controls({
   );
 }
 
-// Pemandu: satu langkah bernarasi sekali tampil, maju-mundur manual.
 function TourBar({
   steps,
   index,
@@ -340,7 +297,6 @@ function CodePanel({ variant, baseline }: { variant: BaseVariant; baseline: Base
   );
 }
 
-// Verdict: pelajaran utama, selebar penuh.
 function Verdict({ variant, score }: { variant: BaseVariant; score: { text: string; color: string } }) {
   const tag = TAG[variant.tag] ?? TAG.weak;
   return (
@@ -362,7 +318,6 @@ function Verdict({ variant, score }: { variant: BaseVariant; score: { text: stri
   );
 }
 
-// Daftar skenario: tombol eksplisit untuk memilih payload dan membuka detailnya.
 function ScenarioList({
   payloads,
   variant,
@@ -491,7 +446,6 @@ function ScenarioList({
   );
 }
 
-// Matriks perbandingan: terisi saat pelajar mencoba tiap implementasi.
 function Matrix({
   payloads,
   variants,
@@ -571,7 +525,6 @@ function Matrix({
   );
 }
 
-// Aturan untuk developer, masing-masing ditautkan ke implementasi yang membuktikannya.
 function Rules({
   rules,
   variants,
@@ -639,8 +592,6 @@ function Fold({ title, hint, children }: { title: string; hint?: string; childre
   );
 }
 
-/* Bingkai panel visualisasi yang dipakai bersama oleh template: judul, label skenario,
-   tombol "Putar ulang", dan badan yang dipasang ulang (key) tiap animKey berubah. */
 export function VizFrame({
   title,
   hint,
@@ -655,7 +606,6 @@ export function VizFrame({
   payloadId: string;
   animKey: string;
   onReplay: () => void;
-  /** Pusatkan badan secara vertikal. */
   centered?: boolean;
   children: ReactNode;
 }) {
@@ -674,7 +624,6 @@ export function VizFrame({
   );
 }
 
-/* ---------------- 5. SimulationShell ---------------- */
 
 export default function SimulationShell<C extends SimBase>({
   config,
@@ -690,7 +639,6 @@ export default function SimulationShell<C extends SimBase>({
 }: Props<C>) {
   const { payloads, variants } = config;
 
-  // Hanya simpan langkah pemandu / aturan yang menunjuk sesuatu yang ada.
   const tour = (config.tour ?? []).filter(
     (s) =>
       variants.some((v) => v.id === s.variant) && (!s.focus || payloads.some((p) => p.id === s.focus)),

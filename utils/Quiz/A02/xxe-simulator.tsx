@@ -1,4 +1,4 @@
-// Save as: utils/Quiz/A02/xxe/xxe-simulator.tsx
+
 "use client";
 
 import { useState, useTransition } from "react";

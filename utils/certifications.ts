@@ -1,13 +1,4 @@
-// Tidak ada tabel sertifikat. Semuanya diturunkan dari quiz_results.
-//
-// Aturan:
-//   - Hanya sertifikat KATEGORI.
-//   - Didapat hanya setelah lulus post-test kategori itu (skor >= 80%).
-//   - Tanggal terbit = submitted_at percobaan lulus PERTAMA.
-//   - Menyelesaikan exercise tidak memberi sertifikat.
-//
-// Jalur relasi: quiz_results -> quizzes (kind, category_id) -> categories.
-// `code` sertifikat = categories.owasp_rank (mis. "A01").
+
 
 import { createClient } from "@/../utils/supabase/server";
 import { isPassing } from "@/../utils/Quiz/quiz";
@@ -32,9 +23,6 @@ type ResultRow = {
   };
 };
 
-/**
- * Semua sertifikat yang dipegang user saat ini, dihitung ulang dari quiz_results.
- */
 export async function getUserCertificates(
   supabase: SupabaseServerClient,
   userId: string

@@ -1,4 +1,4 @@
-// Save as: app/components/Exercise/HintPanel.tsx
+
 "use client";
 
 import { useState, useTransition } from "react";

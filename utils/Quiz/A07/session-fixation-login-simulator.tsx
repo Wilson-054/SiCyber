@@ -1,4 +1,4 @@
-// Save as: utils/Quiz/A07/lab2/session-fixation-login-simulator.tsx
+
 "use client";
 
 import { useMemo, useState } from "react";

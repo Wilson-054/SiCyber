@@ -1,14 +1,3 @@
-// Aturan akses dan hasil tes awal (pre_assessment) dan tes akhir (post_assessment).
-//
-//   - Tes awal hanya bisa DIMULAI selama user belum punya aktivitas belajar:
-//     tidak ada baris user_progress (materi selesai, latihan dicoba, hint dibuka)
-//     dan tidak ada hasil kuis kategori maupun post-test kategori.
-//     Aktivitas yang tercatat hanya itu; membaca materi tanpa menandai selesai
-//     tidak terdeteksi.
-//   - Tes akhir hanya bisa dimulai setelah sertifikat penyelesaian terbit
-//     (semua kategori selesai).
-//   - Percobaan yang sudah pernah dibuat (berjalan atau selesai) tidak dikunci
-//     ulang, supaya tes yang sedang berjalan tetap bisa dilanjutkan.
 
 import { createClient } from "@/../utils/supabase/server";
 import { getCompletionCertificate } from "../certifications";

@@ -36,12 +36,9 @@ export type SessionFixationLoginFailureReason =
   | "session_id_mismatch";
 
 export type SessionFixationLoginAttemptInput = {
-  // Langkah 1: cookie yang peserta klik di cookie jar anonim.
   capturedCookieName: string;
   capturedCookieValue: string;
-  // Langkah 2: URL lengkap yang peserta ketik sendiri untuk ditanamkan.
   plantedLinkInput: string;
-  // Langkah 4: cookie yang peserta klik di cookie jar korban (setelah login).
   finalCookieName: string;
   finalCookieValue: string;
 };
@@ -67,7 +64,6 @@ export function evaluateSessionFixationLoginAttempt(
   criteria: SessionFixationLoginCriteria,
   input: SessionFixationLoginAttemptInput
 ): SessionFixationLoginAttemptResult {
-  // --- Langkah 1: apakah peserta mengenali cookie sesi yang benar? -------
   if (!input.capturedCookieName) {
     return { success: false, reason: "no_cookie_captured" };
   }
@@ -75,8 +71,6 @@ export function evaluateSessionFixationLoginAttempt(
     return { success: false, reason: "wrong_cookie_captured" };
   }
 
-  // --- Langkah 2: apakah link yang disusun benar-benar menanamkan nilai --
-  // yang sama dengan yang dicatat di langkah 1?
   const trimmedLink = input.plantedLinkInput.trim();
   if (!trimmedLink) {
     return { success: false, reason: "no_link_entered" };
@@ -89,8 +83,6 @@ export function evaluateSessionFixationLoginAttempt(
     return { success: false, reason: "link_wrong_value" };
   }
 
-  // --- Langkah 4: apakah peserta kembali memilih cookie yang benar di ----
-  // sisi korban, dengan nilai yang sama seperti yang ditanamkan?
   if (!input.finalCookieName) {
     return { success: false, reason: "no_victim_cookie_selected" };
   }

@@ -1,4 +1,3 @@
-// Pemisah ribuan dengan titik (Indonesia). Tanpa Intl supaya server dan klien selalu sama.
 export function dots(n: number): string {
   return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 }

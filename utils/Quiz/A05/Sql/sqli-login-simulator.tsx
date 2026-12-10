@@ -1,4 +1,4 @@
-// Save as: app/components/Exercise/SqliLoginSimulator.tsx
+
 "use client";
 
 import { useState, useTransition } from "react";

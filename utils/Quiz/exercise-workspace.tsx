@@ -61,7 +61,6 @@ export default function ExerciseWorkspace({
   feedbackByOutcome: Record<"success" | "failure", Feedback | undefined>;
   initialCounters: Counters;
   nav: ItemNavData;
-  /** Tidak lagi dipakai: prompt kategori berikutnya hanya muncul setelah post test. */
   isLastExercise?: boolean;
 }) {
   const router = useRouter();

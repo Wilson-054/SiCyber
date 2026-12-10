@@ -1,4 +1,4 @@
-// Save as: utils/Quiz/A09/lab1/log-injection-simulator.tsx
+
 "use client";
 
 import { useState } from "react";

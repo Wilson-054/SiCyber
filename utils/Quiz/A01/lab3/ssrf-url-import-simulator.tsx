@@ -1,4 +1,4 @@
-// Save as: utils/Quiz/A01/lab3/ssrf-url-import-simulator.tsx
+
 "use client";
 
 import { useState, useTransition } from "react";

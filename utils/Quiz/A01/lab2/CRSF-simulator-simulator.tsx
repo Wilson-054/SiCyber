@@ -1,4 +1,4 @@
-// Save as: utils/Quiz/A01/lab2/csrf-transfer-simulator.tsx
+
 "use client";
 
 import { useState, useTransition } from "react";

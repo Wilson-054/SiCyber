@@ -1,4 +1,4 @@
-// Save as: utils/Quiz/A10/lab1/fail-open-simulator.tsx
+
 "use client";
 
 import { useState } from "react";

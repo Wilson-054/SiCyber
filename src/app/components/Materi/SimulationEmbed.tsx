@@ -4,7 +4,6 @@ import dynamic from "next/dynamic";
 import type { ReactNode } from "react";
 import SimErrorBoundary from "./sim/SimErrorBoundary";
 import type { SimulationRow } from "./sim/types";
-// Hanya tipe, jadi tidak menarik kode template ke chunk ini.
 import type { BoundaryConfig } from "./sim/templates/BoundarySimulation";
 import type { DepTreeConfig } from "./sim/templates/DepTreeSimulation";
 import type { EntropyConfig } from "./sim/templates/EntropySimulation";
@@ -13,16 +12,6 @@ import type { LogConfig } from "./sim/templates/LogFileSimulation";
 import type { PipelineConfig } from "./sim/templates/PipelineSimulation";
 
 export type { SimulationRow } from "./sim/types";
-
-/* ------------------------------------------------------------------ */
-/* Router: memilih template. Tiap template dimuat sendiri-sendiri      */
-/* (next/dynamic), jadi materi dengan satu simulasi tidak mengunduh    */
-/* kelima template lainnya.                                            */
-/*                                                                     */
-/* Config tidak divalidasi lagi saat runtime. Config yang rusak akan   */
-/* membuat template crash saat render, dan SimErrorBoundary menangkap  */
-/* itu sehingga halaman materi tetap tampil.                           */
-/* ------------------------------------------------------------------ */
 
 const loading = () => (
   <div className="my-10 min-h-[32rem] animate-pulse rounded-md border border-line bg-surface" />

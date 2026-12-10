@@ -1,4 +1,4 @@
-// Save as: utils/Quiz/A06/lab1/file-upload-simulator.tsx
+
 "use client";
 
 import { useRef, useState } from "react";

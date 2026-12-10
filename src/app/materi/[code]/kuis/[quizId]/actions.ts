@@ -34,7 +34,6 @@ export type StartQuizResult =
   | {
       ok: true;
       attemptId: string;
-      // null = waktu tidak terbatas.
       expiresAt: string | null;
       questions: QuizQuestionDTO[];
       status: AttemptStatus;

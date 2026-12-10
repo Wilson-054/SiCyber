@@ -50,8 +50,6 @@ export async function markMaterialComplete(
   revalidatePath(`/materi/${categoryCode}`, "layout");
 }
 
-// Kategori dianggap selesai hanya jika SEMUA item urutan (materi, latihan, kuis)
-// selesai DAN post-test (bila ada) sudah lulus.
 async function isCategoryDone(
   supabase: Supabase,
   userId: string,
@@ -108,8 +106,6 @@ export async function getNextRecommendedCategoryAction(
   return candidates[0]?.category ?? null;
 }
 
-// Dipanggil setelah item terakhir di urutan selesai. Prompt "Kategori Selesai"
-// hanya boleh tampil kalau post-test juga sudah lulus.
 export async function getCategoryCompletionAction(
   categoryId: string
 ): Promise<{ completed: boolean; recommended: RecommendedCategory }> {

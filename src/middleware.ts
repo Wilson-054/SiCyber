@@ -50,8 +50,6 @@ export async function middleware(request: NextRequest) {
 
   const isOnboardingPath = pathname === '/onboarding'
 
-  // Cookie hanya jalan pintas. Nilainya user.id, jadi cookie milik akun lain
-  // tidak berlaku untuk user ini.
   let onboarded = request.cookies.get(ONBOARDED_COOKIE)?.value === user.id
 
   if (!onboarded) {
@@ -85,7 +83,6 @@ export async function middleware(request: NextRequest) {
     url.pathname = '/materi'
     url.search = ''
     const redirect = NextResponse.redirect(url)
-    // Cookie sesi hasil updateSession harus ikut terbawa ke respons redirect.
     supabaseResponse.cookies.getAll().forEach((c) => redirect.cookies.set(c))
     return redirect
   }

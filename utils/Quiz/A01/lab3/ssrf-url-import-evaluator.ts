@@ -1,10 +1,3 @@
-// Save as: utils/Quiz/A01/lab3/ssrf-url-import-evaluator.ts
-
-// Mensimulasikan fitur "impor avatar dari URL" yang server-nya fetch
-// alamat apapun yang dimasukkan user tanpa validasi tujuan. User
-// mengetik URL bebas; sukses kalau hostname URL itu cocok dengan salah
-// satu target internal yang didefinisikan di criteria (localhost,
-// 127.0.0.1, alamat mirip metadata, dsb).
 
 export type SsrfInternalTarget = {
   host_pattern: string;

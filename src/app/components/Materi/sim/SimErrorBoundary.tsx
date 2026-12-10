@@ -2,9 +2,6 @@
 
 import { Component, type ReactNode } from "react";
 
-// Jaring pengaman terakhir: config simulasi yang rusak atau chunk yang gagal dimuat
-// tidak boleh menjatuhkan seluruh halaman materi. Karena config tidak divalidasi lagi,
-// komponen ini satu-satunya penjaga; simId dicatat supaya mudah mencari simulasi yang rusak.
 type Props = { children: ReactNode; simId?: string };
 
 export default class SimErrorBoundary extends Component<Props, { failed: boolean }> {
